@@ -105,6 +105,16 @@ function createWindow(): void {
       seen.add(f);
       mainWindow?.webContents.send('file:open-external', toMediaFileInfo(f));
     }
+
+    // Show "What's New" once after installing a new version, and silently check for newer updates
+    setTimeout(() => {
+      void (async () => {
+        const showedWhatsNew = await showWhatsNewIfUpdated();
+        if (!showedWhatsNew) {
+          await checkForAppUpdates(true);
+        }
+      })();
+    }, 1500);
   });
 
   mainWindow.on('enter-full-screen', () => {
@@ -266,7 +276,83 @@ rm -rf "${tmpDir}"
   }
 }
 
-async function checkForAppUpdates(): Promise<void> {
+const FALLBACK_WHATS_NEW = [
+  '• Open Network Stream (Cmd/Ctrl+N) for direct video, audio & HLS URLs',
+  '• Animated Audio Visualizer when playing music tracks',
+  '• List / Grid view toggle inside My Videos & Downloads',
+  '• Subtitle Color & Font picker + 1-click OpenSubtitles search',
+  '• Remembered per-video settings (aspect, zoom, audio track & delays)',
+  '• Built-in cross-platform auto-updater & launch update notifications',
+].join('\n');
+
+async function showWhatsNewIfUpdated(): Promise<boolean> {
+  const currentVersion = app.getVersion();
+  const metaPath = path.join(app.getPath('userData'), 'openplay-meta.json');
+  let lastSeenVersion: string | null = null;
+
+  try {
+    if (fs.existsSync(metaPath)) {
+      const parsed = JSON.parse(await fs.promises.readFile(metaPath, 'utf-8')) as {
+        lastSeenVersion?: string;
+      };
+      lastSeenVersion = parsed.lastSeenVersion ?? null;
+    }
+  } catch {
+    lastSeenVersion = null;
+  }
+
+  if (lastSeenVersion === currentVersion) return false;
+
+  // Persist immediately so the dialog only shows once per installed version
+  try {
+    await fs.promises.mkdir(path.dirname(metaPath), { recursive: true });
+    await fs.promises.writeFile(
+      metaPath,
+      JSON.stringify({ lastSeenVersion: currentVersion }, null, 2),
+      'utf-8'
+    );
+  } catch {
+    // non-fatal
+  }
+
+  let notes = FALLBACK_WHATS_NEW;
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/sakthiispeaks/openplay/releases/tags/v${currentVersion}`,
+      {
+        headers: {
+          'User-Agent': `OpenPlay/${currentVersion}`,
+          Accept: 'application/vnd.github+json',
+        },
+      }
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { body?: string };
+      const cleaned = (data.body ?? '')
+        .replace(/Full Changelog:.*$/gim, '')
+        .replace(/\r?\n{3,}/g, '\n\n')
+        .trim();
+      if (cleaned) notes = cleaned;
+    }
+  } catch {
+    // keep built-in fallback notes
+  }
+
+  const showBox = (opts: Electron.MessageBoxOptions) =>
+    mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+
+  await showBox({
+    type: 'info',
+    title: `What's New in OpenPlay v${currentVersion}`,
+    message: `Welcome to OpenPlay v${currentVersion}!`,
+    detail: `Here's what's new in this version:\n\n${notes}`,
+    buttons: ['Got it'],
+    defaultId: 0,
+  });
+  return true;
+}
+
+async function checkForAppUpdates(silent = false): Promise<void> {
   const currentVersion = app.getVersion();
   const releasesUrl = 'https://github.com/sakthiispeaks/openplay/releases';
   const showBox = (opts: Electron.MessageBoxOptions) =>
@@ -283,6 +369,7 @@ async function checkForAppUpdates(): Promise<void> {
     const data = (await res.json()) as {
       tag_name?: string;
       html_url?: string;
+      body?: string;
       assets?: GithubReleaseAsset[];
     };
     const latestTag = data.tag_name ?? '';
@@ -291,13 +378,17 @@ async function checkForAppUpdates(): Promise<void> {
 
     if (latestClean && compareVersions(latestClean, currentVersion) > 0) {
       const asset = pickPlatformAsset(data.assets ?? []);
+      const releaseNotes = (data.body ?? '')
+        .replace(/Full Changelog:.*$/gim, '')
+        .trim();
+      const notesPreview = releaseNotes ? `\n\nWhat's new:\n${releaseNotes}` : '';
       const choice = await showBox({
         type: 'info',
         title: 'Update Available',
         message: `OpenPlay v${latestClean} is available!`,
         detail: asset
-          ? `You are using v${currentVersion}. Click "Download & Install" to automatically download, install, and restart OpenPlay.`
-          : `You are using v${currentVersion}. Download the latest release from GitHub to update.`,
+          ? `You are using v${currentVersion}. Click "Download & Install" to automatically download, install, and restart OpenPlay.${notesPreview}`
+          : `You are using v${currentVersion}. Download the latest release from GitHub to update.${notesPreview}`,
         buttons: [asset ? 'Download & Install' : 'Open Download Page', 'Later'],
         defaultId: 0,
         cancelId: 1,
@@ -326,7 +417,7 @@ async function checkForAppUpdates(): Promise<void> {
           await shell.openExternal(targetUrl);
         }
       }
-    } else {
+    } else if (!silent) {
       await showBox({
         type: 'info',
         title: 'No Updates Available',
@@ -336,6 +427,7 @@ async function checkForAppUpdates(): Promise<void> {
       });
     }
   } catch {
+    if (silent) return;
     const choice = await showBox({
       type: 'warning',
       title: 'Update Check Failed',
