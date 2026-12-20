@@ -13,6 +13,23 @@ An **open-source, ad-free, offline-first desktop media player** for **macOS, Win
 
 ---
 
+## Screenshots
+
+| Home & Library Sidebar | Playback & 200% Volume Boost |
+| :---: | :---: |
+| ![Home & Library Sidebar](./assets/screenshots/01-home-library.jpg) | ![Playback & 200% Volume Boost](./assets/screenshots/02-playback.jpg) |
+
+| Studio Audio, Tracks & 10-Band EQ | Built-in Clip Cutter |
+| :---: | :---: |
+| ![Studio Audio, Tracks & 10-Band EQ](./assets/screenshots/03-studio-audio.jpg) | ![Built-in Clip Cutter](./assets/screenshots/04-clip-cutter.jpg) |
+
+<p align="center">
+  <strong>Customise OpenPlay — Themes, Accents, Wallpaper &amp; Subtitle Style</strong><br />
+  <img src="./assets/screenshots/05-customise-style.jpg" alt="Customise OpenPlay" width="100%" />
+</p>
+
+---
+
 ## Highlights
 
 - **Universal Offline Format Support (`core/formats`)**
