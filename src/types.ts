@@ -31,6 +31,16 @@ export interface CustomAppearance {
 export interface SubtitleStyle {
   size: 'sm' | 'md' | 'lg' | 'xl';
   bgOpacity: number; // 0 to 1
+  color?: string; // e.g. #ffffff, #ffe600, #00e5ff, #76ff03
+  font?: 'sans' | 'serif' | 'mono';
+}
+
+export interface PerVideoSettings {
+  aspectRatio?: AspectRatioMode;
+  zoom?: number;
+  subtitleDelay?: number;
+  audioDelayMs?: number;
+  activeAudioTrackIndex?: number;
 }
 
 export type AspectRatioMode = 'auto' | 'cover' | '16:9' | '21:9' | '4:3' | '1:1';

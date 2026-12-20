@@ -71,6 +71,7 @@ interface StudioPanelProps {
   onChangeSubtitleStyle: (next: SubtitleStyle) => void;
   subtitleDelay: number;
   onChangeSubtitleDelay: (delay: number) => void;
+  onSearchOnlineSubtitles: () => void;
   // A-B Loop
   abLoop: ABLoop;
   currentTime: number;
@@ -121,6 +122,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
   onChangeSubtitleStyle,
   subtitleDelay,
   onChangeSubtitleDelay,
+  onSearchOnlineSubtitles,
   abLoop,
   currentTime,
   hasMedia,
@@ -694,6 +696,55 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                   </button>
                 ))}
               </div>
+              <div className="studio-card-head" style={{ paddingTop: 6 }}>
+                <span>Subtitle Color</span>
+              </div>
+              <div className="preset-grid four-col">
+                {(
+                  [
+                    { label: 'White', value: '#ffffff' },
+                    { label: 'Yellow', value: '#ffe600' },
+                    { label: 'Cyan', value: '#38bdf8' },
+                    { label: 'Green', value: '#4ade80' },
+                  ] as const
+                ).map((c) => (
+                  <button
+                    key={c.value}
+                    className={`preset-chip ${(subtitleStyle.color ?? '#ffffff') === c.value ? 'is-active' : ''}`}
+                    onClick={() => onChangeSubtitleStyle({ ...subtitleStyle, color: c.value })}
+                    style={{ color: c.value }}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              <div className="studio-card-head" style={{ paddingTop: 6 }}>
+                <span>Subtitle Font</span>
+              </div>
+              <div className="preset-grid three-col">
+                {(
+                  [
+                    { id: 'sans', label: 'Sans' },
+                    { id: 'serif', label: 'Serif' },
+                    { id: 'mono', label: 'Mono' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    className={`preset-chip ${(subtitleStyle.font ?? 'sans') === f.id ? 'is-active' : ''}`}
+                    onClick={() => onChangeSubtitleStyle({ ...subtitleStyle, font: f.id })}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="studio-action-btn"
+                style={{ marginTop: 6 }}
+                onClick={onSearchOnlineSubtitles}
+              >
+                <span>Search Online Subtitles (OpenSubtitles)</span>
+              </button>
             </div>
 
             <div className="studio-card">
@@ -775,6 +826,13 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                           ? '18px'
                           : '21px',
                   background: `rgba(0, 0, 0, ${subtitleStyle.bgOpacity})`,
+                  color: subtitleStyle.color ?? '#ffffff',
+                  fontFamily:
+                    subtitleStyle.font === 'serif'
+                      ? 'Georgia, "Times New Roman", serif'
+                      : subtitleStyle.font === 'mono'
+                        ? '"SF Mono", ui-monospace, Menlo, monospace'
+                        : 'var(--font)',
                 }}
               >
                 Sample subtitle appearance

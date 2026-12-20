@@ -1,4 +1,4 @@
-# OpenPlay v1.0.3
+# OpenPlay v1.1.0
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sakthiispeaks)
 [![Latest Release](https://img.shields.io/github/v/release/sakthiispeaks/openplay?style=for-the-badge&color=ff0033)](https://github.com/sakthiispeaks/openplay/releases/latest)
@@ -57,6 +57,8 @@ An **open-source, ad-free, offline-first desktop media player** for **macOS, Win
   - Built-in **Clip Cutter (`X`)** for lossless (`-c copy`) or frame-accurate MP4 trimming.
   - **Persistent Scene Bookmarks (`B`)** with clickable timeline dots and drawer list.
   - **Instant Full-Res Screenshots (`S` / `Shift + S`)** saved to `Pictures/OpenPlay/` with shutter flash.
+  - **Open Network Stream (`Cmd/Ctrl + N`)** for direct `.mp4`, `.webm`, `.m3u8`, and HTTP(S) streams.
+  - **Audio Visualizer**, **List / Grid View Toggle** in `My Videos` / `Downloads`, **Subtitle Color & Font Picker**, **Online Subtitle Search (OpenSubtitles)**, **Remembered Per-Video Settings**, and a **Built-in Cross-Platform Auto-Updater**.
   - **Picture-in-Picture / Always-on-Top (`Alt + P`)**, **Sleep Timer** with 5s fade-out, **Screen Lock**, **Live Media Info Inspector (`I`)**, **Rotation (`R`)**, **Mirror Flip**, and **Customise OpenPlay** themes/wallpapers.
 
 ---

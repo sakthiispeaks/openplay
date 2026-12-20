@@ -1,4 +1,4 @@
-import { CustomAppearance, EqualizerPreset, RecentMediaItem, SceneBookmark, SubtitleStyle, ThemeId } from '../types';
+import { CustomAppearance, EqualizerPreset, PerVideoSettings, RecentMediaItem, SceneBookmark, SubtitleStyle, ThemeId } from '../types';
 
 export const DEFAULT_APPEARANCE: CustomAppearance = {
   accentColor: null,
@@ -135,6 +135,32 @@ export function loadAllBookmarks(): Record<string, SceneBookmark[]> {
 export function saveAllBookmarks(map: Record<string, SceneBookmark[]>): void {
   try {
     localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const VIDEO_PREFS_KEY = 'openplay:per-video-prefs:v1';
+
+export function loadPerVideoSettings(key: string): PerVideoSettings | null {
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(VIDEO_PREFS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, PerVideoSettings>;
+    return map?.[key] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePerVideoSettings(key: string, patch: PerVideoSettings): void {
+  if (!key) return;
+  try {
+    const raw = localStorage.getItem(VIDEO_PREFS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, PerVideoSettings>) : {};
+    map[key] = { ...(map[key] ?? {}), ...patch };
+    localStorage.setItem(VIDEO_PREFS_KEY, JSON.stringify(map));
   } catch {
     // ignore storage quota errors
   }

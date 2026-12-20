@@ -391,6 +391,7 @@ function buildMacApplicationMenu(): void {
       submenu: [
         { label: 'Open Media…', accelerator: 'CmdOrCtrl+O', click: () => send('file:open-media') },
         { label: 'Open Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: () => send('file:open-folder') },
+        { label: 'Open Network Stream…', accelerator: 'CmdOrCtrl+N', click: () => send('file:open-url') },
         { type: 'separator' },
         { label: 'Save Playlist (.m3u8)…', click: () => send('file:save-playlist') },
         { type: 'separator' },
@@ -465,6 +466,7 @@ function buildMacApplicationMenu(): void {
       submenu: [
         { label: 'Toggle Subtitles', click: () => send('sub:toggle') },
         { label: 'Add Subtitle File…', click: () => send('sub:load') },
+        { label: 'Search Online Subtitles…', click: () => send('sub:search-online') },
         { type: 'separator' },
         { label: 'Subtitle Delay +50ms', click: () => send('sub:delay-up') },
         { label: 'Subtitle Delay −50ms', click: () => send('sub:delay-down') },

@@ -44,9 +44,11 @@ import {
   DEFAULT_APPEARANCE,
   EQ_PRESETS,
   loadAllBookmarks,
+  loadPerVideoSettings,
   loadRecentMedia,
   loadSettings,
   saveAllBookmarks,
+  savePerVideoSettings,
   saveRecentMedia,
   saveSettings,
   upsertRecentMedia,
@@ -104,6 +106,8 @@ export default function App() {
   const [showStudio, setShowStudio] = useState(false);
   const [showClip, setShowClip] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showUrlModal, setShowUrlModal] = useState(false);
+  const [streamUrlInput, setStreamUrlInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [isHoveringControls, setIsHoveringControls] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1314,6 +1318,9 @@ export default function App() {
         case 'file:open-folder':
           void handleOpenFolder();
           break;
+        case 'file:open-url':
+          setShowUrlModal(true);
+          break;
         case 'file:save-playlist': {
           const paths = playlist.map((item) => item.path).filter(Boolean);
           if (paths.length === 0) {
@@ -1441,6 +1448,9 @@ export default function App() {
         case 'sub:load':
           void handleLoadSubtitleFile();
           break;
+        case 'sub:search-online':
+          handleSearchOnlineSubtitles();
+          break;
         case 'sub:delay-up':
           setSubtitleDelay((prev) => {
             const next = Math.round((prev + 0.05) * 1000) / 1000;
@@ -1493,6 +1503,86 @@ export default function App() {
     handleLoadSubtitleFile,
     triggerSideHud,
     pushToast,
+  ]);
+
+  const handleOpenNetworkUrl = useCallback(() => {
+    const raw = streamUrlInput.trim();
+    if (!raw) return;
+    if (!/^https?:\/\//i.test(raw)) {
+      pushToast('Enter a valid http:// or https:// stream URL', 'info');
+      return;
+    }
+    let displayName = raw;
+    try {
+      const parsed = new URL(raw);
+      const last = parsed.pathname.split('/').filter(Boolean).pop();
+      displayName = last || parsed.hostname;
+    } catch {
+      // keep raw
+    }
+    const ext = getExtension(displayName) || 'stream';
+    const item: MediaItem = {
+      id: `url-${Date.now()}`,
+      name: displayName,
+      path: '',
+      url: raw,
+      ext,
+      kind: isAudioExtension(ext) ? 'audio' : 'video',
+    };
+    setPlaylist([item]);
+    setCurrentIndex(0);
+    setShowUrlModal(false);
+    setStreamUrlInput('');
+    pushToast(`Opening stream: ${displayName}`, 'info');
+  }, [streamUrlInput, pushToast]);
+
+  const handleSearchOnlineSubtitles = useCallback(() => {
+    const rawTitle = currentMedia?.name ?? '';
+    const cleaned = stripExtension(rawTitle)
+      .replace(/[@._-]+/g, ' ')
+      .replace(/\b(2160p|1080p|720p|480p|bluray|webrip|web-dl|x264|x265|hevc|aac|dts|hdr|10bit|esub)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const query = encodeURIComponent(cleaned || rawTitle || 'movie');
+    const url = `https://www.opensubtitles.org/en/search2/sublanguageid-all/moviename-${query}`;
+    window.openplay?.openExternal(url);
+    pushToast('Opening OpenSubtitles in browser', 'sub');
+  }, [currentMedia, pushToast]);
+
+  // Restore remembered per-video settings when switching files
+  useEffect(() => {
+    if (!currentMedia?.path) return;
+    const saved = loadPerVideoSettings(currentMedia.path);
+    if (!saved) return;
+    if (saved.aspectRatio || saved.zoom) {
+      setVideoAdjustments((prev) => ({
+        ...prev,
+        ...(saved.aspectRatio ? { aspectRatio: saved.aspectRatio, aspect: saved.aspectRatio === 'cover' ? 'cover' : 'contain' } : {}),
+        ...(saved.zoom ? { zoom: saved.zoom } : {}),
+      }));
+    }
+    if (typeof saved.subtitleDelay === 'number') setSubtitleDelay(saved.subtitleDelay);
+    if (typeof saved.audioDelayMs === 'number') setAudioDelayMs(saved.audioDelayMs);
+    if (typeof saved.activeAudioTrackIndex === 'number') setActiveAudioTrackIndex(saved.activeAudioTrackIndex);
+  }, [currentMedia?.path]);
+
+  // Save per-video settings automatically on changes
+  useEffect(() => {
+    if (!currentMedia?.path) return;
+    savePerVideoSettings(currentMedia.path, {
+      aspectRatio: videoAdjustments.aspectRatio,
+      zoom: videoAdjustments.zoom,
+      subtitleDelay,
+      audioDelayMs,
+      activeAudioTrackIndex,
+    });
+  }, [
+    currentMedia?.path,
+    videoAdjustments.aspectRatio,
+    videoAdjustments.zoom,
+    subtitleDelay,
+    audioDelayMs,
+    activeAudioTrackIndex,
   ]);
 
   // Drag & drop files (media + subtitles)
@@ -1832,6 +1922,7 @@ export default function App() {
                 setShowClip(false);
                 setShowStudio(true);
               }}
+              onOpenNetworkStream={() => setShowUrlModal(true)}
             />
           )}
 
@@ -2110,6 +2201,7 @@ export default function App() {
           onChangeSubtitleStyle={setSubtitleStyle}
           subtitleDelay={subtitleDelay}
           onChangeSubtitleDelay={setSubtitleDelay}
+          onSearchOnlineSubtitles={handleSearchOnlineSubtitles}
           abLoop={abLoop}
           currentTime={currentTime}
           hasMedia={Boolean(currentMedia)}
@@ -2335,6 +2427,53 @@ export default function App() {
           >
             Close to Homepage
           </button>
+        </div>
+      )}
+
+      {showUrlModal && (
+        <div
+          className="url-modal-backdrop"
+          onClick={() => setShowUrlModal(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Open Network Stream"
+        >
+          <div className="url-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="url-modal-head">
+              <span>Open Network Stream</span>
+              <button
+                className="icon-btn"
+                style={{ width: 24, height: 24 }}
+                onClick={() => setShowUrlModal(false)}
+                aria-label="Close"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p className="url-modal-hint">
+              Paste a direct HTTP/HTTPS video, audio, or stream URL (<code>.mp4</code>, <code>.webm</code>, <code>.m3u8</code>, <code>.mp3</code>).
+            </p>
+            <input
+              type="url"
+              className="url-modal-input"
+              placeholder="https://example.com/video.mp4"
+              value={streamUrlInput}
+              onChange={(e) => setStreamUrlInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleOpenNetworkUrl();
+                if (e.key === 'Escape') setShowUrlModal(false);
+              }}
+              autoFocus
+            />
+            <div className="url-modal-actions">
+              <button className="btn-secondary" onClick={() => setShowUrlModal(false)}>
+                Cancel
+              </button>
+              <button className="btn-primary" onClick={handleOpenNetworkUrl}>
+                Play Stream
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

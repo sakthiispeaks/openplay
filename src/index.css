@@ -3264,3 +3264,152 @@ kbd {
   border-color: rgba(255, 221, 0, 0.6);
   transform: translateY(-1px);
 }
+
+/* v1.1.0 — Subtitle Color & Font */
+.video-element::cue {
+  color: var(--sub-color, #ffffff);
+  font-family: var(--sub-font, var(--font));
+}
+
+/* v1.1.0 — Audio Visualizer Bars */
+.audio-visualizer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 44px;
+  margin: 14px 0 6px;
+}
+
+.audio-viz-bar {
+  width: 5px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(to top, var(--accent), #ff8a9e);
+  opacity: 0.45;
+  transition: height 180ms ease, opacity 180ms ease;
+}
+
+.audio-visualizer.is-playing .audio-viz-bar {
+  opacity: 0.95;
+  animation: viz-bounce 780ms ease-in-out infinite alternate;
+}
+
+@keyframes viz-bounce {
+  0% {
+    height: 8px;
+  }
+  50% {
+    height: 38px;
+  }
+  100% {
+    height: 16px;
+  }
+}
+
+/* v1.1.0 — Library List / Grid Toggle */
+.vlc-pane-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vlc-view-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.vlc-view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.58);
+  cursor: pointer;
+}
+
+.vlc-view-btn.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.vlc-grid-fallback {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* v1.1.0 — Open Network Stream Modal */
+.url-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.url-modal {
+  width: 100%;
+  max-width: 440px;
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(20, 20, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.url-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.url-modal-hint {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+  line-height: 1.45;
+}
+
+.url-modal-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.url-modal-input:focus {
+  border-color: var(--accent);
+}
+
+.url-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -336,6 +336,13 @@ export const VideoStage: React.FC<VideoStageProps> = ({
           ? '1.28em'
           : '1.52em';
 
+  const subFontFamily =
+    subtitleStyle.font === 'serif'
+      ? 'Georgia, "Times New Roman", serif'
+      : subtitleStyle.font === 'mono'
+        ? '"SF Mono", ui-monospace, Menlo, monospace'
+        : 'var(--font)';
+
   return (
     <div
       ref={stageRef}
@@ -344,6 +351,8 @@ export const VideoStage: React.FC<VideoStageProps> = ({
         {
           '--sub-font-size': subFontSize,
           '--sub-bg': `rgba(0, 0, 0, ${subtitleStyle.bgOpacity})`,
+          '--sub-color': subtitleStyle.color || '#ffffff',
+          '--sub-font': subFontFamily,
         } as React.CSSProperties
       }
       onPointerDown={handlePointerDown}
@@ -423,6 +432,15 @@ export const VideoStage: React.FC<VideoStageProps> = ({
             <div className="audio-artwork">
               <div className={`audio-disc ${isPlaying ? 'spinning' : ''}`}>
                 <Music size={56} strokeWidth={1.5} />
+              </div>
+              <div className={`audio-visualizer ${isPlaying ? 'is-playing' : ''}`} aria-hidden="true">
+                {Array.from({ length: 16 }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className="audio-viz-bar"
+                    style={{ animationDelay: `${(idx % 8) * 95}ms` }}
+                  />
+                ))}
               </div>
               <div className="audio-title">{currentMedia.name}</div>
               <div className="audio-subtitle">Audio Track • {currentMedia.ext.toUpperCase()}</div>

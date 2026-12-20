@@ -6,8 +6,11 @@ import {
   FileVideo,
   Film,
   FolderOpen,
+  Globe,
   Image as ImageIcon,
+  LayoutGrid,
   Library,
+  List,
   ListMusic,
   Music,
   Pencil,
@@ -44,6 +47,7 @@ interface EmptyStateProps {
   onPlaySystemMedia: (items: MediaItem[], index: number) => void;
   onClearRecent: () => void;
   onOpenCustomise: () => void;
+  onOpenNetworkStream: () => void;
 }
 
 const SECTION_LABELS: Record<SidebarSection, string> = {
@@ -68,9 +72,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onPlaySystemMedia,
   onClearRecent,
   onOpenCustomise,
+  onOpenNetworkStream,
 }) => {
   const [activeSection, setActiveSection] = useState<SidebarSection>('playlist');
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [systemItems, setSystemItems] = useState<SystemMediaItem[]>([]);
   const [isLoadingSystem, setIsLoadingSystem] = useState(false);
 
@@ -198,6 +204,18 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           </button>
         </div>
 
+        <div className="vlc-sidebar-group">
+          <div className="vlc-sidebar-heading">Network</div>
+          <button
+            className="vlc-sidebar-item"
+            onClick={onOpenNetworkStream}
+            title="Open Network Stream URL (Cmd+N)"
+          >
+            <Globe size={15} />
+            <span>Open Stream…</span>
+          </button>
+        </div>
+
         <div className="vlc-sidebar-footer">
           <button
             className="vlc-donate-btn"
@@ -214,16 +232,38 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       <div className="vlc-main-pane">
         <div className="vlc-pane-header">
           <h2 className="vlc-pane-title">{SECTION_LABELS[activeSection]}</h2>
-          <div className="vlc-search-wrap">
-            <Search size={13} className="vlc-search-icon" />
-            <input
-              type="search"
-              className="vlc-search-input"
-              placeholder="Search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search library"
-            />
+          <div className="vlc-pane-controls">
+            {(activeSection === 'videos' || activeSection === 'downloads') && (
+              <div className="vlc-view-toggle" role="group" aria-label="View mode">
+                <button
+                  className={`vlc-view-btn ${viewMode === 'list' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('list')}
+                  title="List View"
+                  aria-label="List View"
+                >
+                  <List size={14} />
+                </button>
+                <button
+                  className={`vlc-view-btn ${viewMode === 'grid' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('grid')}
+                  title="Grid View"
+                  aria-label="Grid View"
+                >
+                  <LayoutGrid size={14} />
+                </button>
+              </div>
+            )}
+            <div className="vlc-search-wrap">
+              <Search size={13} className="vlc-search-icon" />
+              <input
+                type="search"
+                className="vlc-search-input"
+                placeholder="Search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search library"
+              />
+            </div>
           </div>
         </div>
 
@@ -349,6 +389,43 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                   {query
                     ? `No files matching “${searchQuery}”.`
                     : `No media files found in ${SECTION_LABELS[activeSection]}.`}
+                </div>
+              ) : viewMode === 'grid' && activeSection !== 'music' ? (
+                <div className="vlc-shots-grid">
+                  {filteredSystem.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      className="vlc-shot-card"
+                      onClick={() => {
+                        const playable: MediaItem[] = filteredSystem
+                          .filter((x): x is SystemMediaItem & { kind: 'video' | 'audio' } => x.kind !== 'image')
+                          .map((x) => ({
+                            id: x.id,
+                            name: x.name,
+                            path: x.path,
+                            url: x.url,
+                            ext: x.ext,
+                            kind: x.kind,
+                          }));
+                        onPlaySystemMedia(playable, idx);
+                      }}
+                    >
+                      {mediaServerPort > 0 && item.path ? (
+                        <img
+                          src={`http://127.0.0.1:${mediaServerPort}/api/thumbnail?path=${encodeURIComponent(item.path)}&t=5`}
+                          alt=""
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="vlc-grid-fallback">
+                          <FileVideo size={26} />
+                        </div>
+                      )}
+                      <span className="vlc-shot-name" title={item.name}>
+                        {item.name}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               ) : (
                 <div className="vlc-file-list">
