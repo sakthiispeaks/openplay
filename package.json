@@ -1,6 +1,6 @@
 {
   "name": "openplay",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Open-source, ad-free desktop media player with YouTube-style gestures, universal FFmpeg format playback, and a built-in clip cutter.",
   "author": "sakthiispeaks <sakthiispeaks@users.noreply.github.com>",
   "homepage": "https://github.com/sakthiispeaks/openplay",

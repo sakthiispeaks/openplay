@@ -115,7 +115,237 @@ function createWindow(): void {
     mainWindow = null;
   });
 
-  if (process.platform !== 'darwin') {
+function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function checkForAppUpdates(): Promise<void> {
+  const currentVersion = app.getVersion();
+  const releasesUrl = 'https://github.com/sakthiispeaks/openplay/releases';
+  try {
+    const res = await fetch('https://api.github.com/repos/sakthiispeaks/openplay/releases/latest', {
+      headers: {
+        'User-Agent': `OpenPlay/${currentVersion}`,
+        Accept: 'application/vnd.github+json',
+      },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { tag_name?: string; html_url?: string };
+    const latestTag = data.tag_name ?? '';
+    const latestClean = latestTag.replace(/^v/i, '');
+    const targetUrl = data.html_url || releasesUrl;
+
+    const showBox = (opts: Electron.MessageBoxOptions) =>
+      mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+
+    if (latestClean && compareVersions(latestClean, currentVersion) > 0) {
+      const choice = await showBox({
+        type: 'info',
+        title: 'Update Available',
+        message: `OpenPlay v${latestClean} is available!`,
+        detail: `You are currently using v${currentVersion}. Download the latest release from GitHub to update.`,
+        buttons: ['Download Update', 'Later'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (choice.response === 0) {
+        await shell.openExternal(targetUrl);
+      }
+    } else {
+      await showBox({
+        type: 'info',
+        title: 'No Updates Available',
+        message: `You're up to date!`,
+        detail: `OpenPlay v${currentVersion} is the latest version.`,
+        buttons: ['OK'],
+      });
+    }
+  } catch {
+    const showBox = (opts: Electron.MessageBoxOptions) =>
+      mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+    const choice = await showBox({
+      type: 'warning',
+      title: 'Update Check Failed',
+      message: 'Could not check for updates right now.',
+      detail: 'Please check your internet connection or visit the OpenPlay Releases page on GitHub.',
+      buttons: ['Open Releases Page', 'Close'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (choice.response === 0) {
+      await shell.openExternal(releasesUrl);
+    }
+  }
+}
+
+function buildMacApplicationMenu(): void {
+  const send = (action: string) => {
+    mainWindow?.webContents.send('menu:action', action);
+  };
+
+  app.setAboutPanelOptions({
+    applicationName: 'OpenPlay',
+    applicationVersion: app.getVersion(),
+    version: app.getVersion(),
+    copyright: '© 2026 sakthiispeaks • MIT License',
+    credits: 'Open-source, ad-free, offline-first desktop media player.',
+    website: 'https://github.com/sakthiispeaks/openplay',
+  });
+
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name || 'OpenPlay',
+      submenu: [
+        { role: 'about', label: 'About OpenPlay' },
+        {
+          label: 'Check for Updates…',
+          click: () => {
+            void checkForAppUpdates();
+          },
+        },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: 'Hide OpenPlay' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quit OpenPlay' },
+      ],
+    },
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Open Media…', accelerator: 'CmdOrCtrl+O', click: () => send('file:open-media') },
+        { label: 'Open Folder…', accelerator: 'CmdOrCtrl+Shift+O', click: () => send('file:open-folder') },
+        { type: 'separator' },
+        { label: 'Save Playlist (.m3u8)…', click: () => send('file:save-playlist') },
+        { type: 'separator' },
+        { role: 'close', label: 'Close Window' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Playlist', accelerator: 'Q', click: () => send('view:playlist') },
+        { label: 'Studio EQ & Video', accelerator: 'E', click: () => send('view:studio') },
+        { label: 'Clip Cutter', accelerator: 'X', click: () => send('view:clip') },
+        { label: 'Media Info Inspector', accelerator: 'I', click: () => send('view:media-info') },
+        { type: 'separator' },
+        { label: 'Picture-in-Picture', accelerator: 'Alt+P', click: () => send('view:pip') },
+        { role: 'togglefullscreen', label: 'Toggle Full Screen' },
+      ],
+    },
+    {
+      label: 'Playback',
+      submenu: [
+        { label: 'Play / Pause', click: () => send('playback:toggle-play') },
+        { label: 'Stop & Return Home', click: () => send('playback:stop') },
+        { type: 'separator' },
+        { label: 'Previous', click: () => send('playback:prev') },
+        { label: 'Next', click: () => send('playback:next') },
+        { type: 'separator' },
+        { label: 'Jump Forward (+10s)', click: () => send('playback:seek-forward') },
+        { label: 'Jump Backward (−10s)', click: () => send('playback:seek-backward') },
+        { type: 'separator' },
+        { label: 'Normal Speed (1×)', click: () => send('playback:speed-reset') },
+        { label: 'Toggle Loop', click: () => send('playback:toggle-loop') },
+      ],
+    },
+    {
+      label: 'Audio',
+      submenu: [
+        { label: 'Increase Volume (+10%)', click: () => send('audio:vol-up') },
+        { label: 'Decrease Volume (−10%)', click: () => send('audio:vol-down') },
+        { label: 'Mute', click: () => send('audio:mute') },
+        { type: 'separator' },
+        { label: 'Audio Delay +50ms', click: () => send('audio:delay-up') },
+        { label: 'Audio Delay −50ms', click: () => send('audio:delay-down') },
+        { label: 'Reset Audio Delay', click: () => send('audio:delay-reset') },
+      ],
+    },
+    {
+      label: 'Video',
+      submenu: [
+        { label: 'Cycle Aspect Ratio', click: () => send('video:aspect') },
+        { label: 'Cycle Crop / Zoom', click: () => send('video:zoom') },
+        { label: 'Rotate 90°', click: () => send('video:rotate') },
+        { label: 'Flip Horizontal', click: () => send('video:mirror') },
+        { type: 'separator' },
+        { label: 'Take Screenshot', click: () => send('video:screenshot') },
+      ],
+    },
+    {
+      label: 'Subtitles',
+      submenu: [
+        { label: 'Toggle Subtitles', click: () => send('sub:toggle') },
+        { label: 'Add Subtitle File…', click: () => send('sub:load') },
+        { type: 'separator' },
+        { label: 'Subtitle Delay +50ms', click: () => send('sub:delay-up') },
+        { label: 'Subtitle Delay −50ms', click: () => send('sub:delay-down') },
+        { label: 'Reset Subtitle Delay', click: () => send('sub:delay-reset') },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Keyboard Shortcuts', click: () => send('help:shortcuts') },
+        {
+          label: 'Check for Updates…',
+          click: () => {
+            void checkForAppUpdates();
+          },
+        },
+        { type: 'separator' },
+        {
+          label: 'OpenPlay on GitHub',
+          click: () => {
+            void shell.openExternal('https://github.com/sakthiispeaks/openplay');
+          },
+        },
+        {
+          label: 'Donate (Buy Me a Coffee)…',
+          click: () => {
+            void shell.openExternal('https://buymeacoffee.com/sakthiispeaks');
+          },
+        },
+      ],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+if (process.platform === 'darwin') {
+    buildMacApplicationMenu();
+  } else {
     Menu.setApplicationMenu(null);
   }
 
@@ -247,6 +477,85 @@ ipcMain.handle('file:list-sibling-media', async (_event, mediaPath: string) => {
     return [];
   }
 });
+
+ipcMain.handle(
+  'file:list-system-media',
+  async (_event, category: 'videos' | 'music' | 'downloads' | 'screenshots') => {
+    try {
+      let targetDir = '';
+      if (category === 'videos') targetDir = app.getPath('videos');
+      else if (category === 'music') targetDir = app.getPath('music');
+      else if (category === 'downloads') targetDir = app.getPath('downloads');
+      else if (category === 'screenshots') targetDir = path.join(app.getPath('pictures'), 'OpenPlay');
+
+      if (!targetDir || !fs.existsSync(targetDir)) return [];
+
+      if (category === 'screenshots') {
+        const entries = await fs.promises.readdir(targetDir, { withFileTypes: true });
+        return entries
+          .filter((e) => e.isFile() && !e.name.startsWith('.'))
+          .map((e) => e.name)
+          .filter((name) => /\.(png|jpe?g|webp|gif)$/i.test(name))
+          .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+          .slice(0, 120)
+          .map((name) => {
+            const full = path.join(targetDir, name);
+            return {
+              id: `shot-${full}`,
+              name,
+              path: full,
+              url: pathToFileURL(full).toString(),
+              ext: path.extname(name).slice(1).toLowerCase(),
+              kind: 'image' as const,
+            };
+          });
+      }
+
+      const entries = await fs.promises.readdir(targetDir, { withFileTypes: true });
+      const results: string[] = [];
+      for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue;
+        const full = path.join(targetDir, entry.name);
+        if (entry.isFile()) {
+          const ext = path.extname(entry.name).slice(1).toLowerCase();
+          if (category === 'music') {
+            if (ALL_AUDIO_EXTENSIONS.includes(ext)) results.push(full);
+          } else if (ALL_MEDIA_EXTENSIONS.includes(ext)) {
+            results.push(full);
+          }
+        } else if (entry.isDirectory()) {
+          // One-level scan for responsiveness inside large system folders
+          try {
+            const subEntries = await fs.promises.readdir(full, { withFileTypes: true });
+            for (const sub of subEntries) {
+              if (!sub.isFile() || sub.name.startsWith('.')) continue;
+              const ext = path.extname(sub.name).slice(1).toLowerCase();
+              const subFull = path.join(full, sub.name);
+              if (category === 'music') {
+                if (ALL_AUDIO_EXTENSIONS.includes(ext)) results.push(subFull);
+              } else if (ALL_MEDIA_EXTENSIONS.includes(ext)) {
+                results.push(subFull);
+              }
+            }
+          } catch {
+            // ignore unreadable subfolder
+          }
+        }
+        if (results.length >= 200) break;
+      }
+
+      results.sort((a, b) =>
+        path.basename(a).localeCompare(path.basename(b), undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        })
+      );
+      return results.slice(0, 200).map(toMediaFileInfo);
+    } catch {
+      return [];
+    }
+  }
+);
 
 ipcMain.handle('media:get-server-port', () => getMediaServerPort());
 

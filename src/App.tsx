@@ -1304,6 +1304,197 @@ export default function App() {
     revealControls,
   ]);
 
+  // Native macOS Top Menu Bar (VLC-style) actions
+  useEffect(() => {
+    const off = window.openplay?.onMenuAction?.((action: string) => {
+      switch (action) {
+        case 'file:open-media':
+          void handleOpenFiles();
+          break;
+        case 'file:open-folder':
+          void handleOpenFolder();
+          break;
+        case 'file:save-playlist': {
+          const paths = playlist.map((item) => item.path).filter(Boolean);
+          if (paths.length === 0) {
+            pushToast('Playlist is empty', 'info');
+          } else {
+            window.openplay?.savePlaylist(paths).then((res) => {
+              if (res?.ok) pushToast('Playlist saved (.m3u8)', 'info');
+            });
+          }
+          break;
+        }
+        case 'view:playlist':
+          handleTogglePlaylist();
+          break;
+        case 'view:studio':
+          handleToggleStudio();
+          break;
+        case 'view:clip':
+          handleToggleClip();
+          break;
+        case 'view:media-info':
+          if (currentMedia) setShowMediaInfo((s) => !s);
+          break;
+        case 'view:pip':
+          void handleTogglePiP();
+          break;
+        case 'playback:toggle-play':
+          handleTogglePlay();
+          break;
+        case 'playback:stop':
+          handleGoHome();
+          break;
+        case 'playback:prev':
+          handlePrev();
+          break;
+        case 'playback:next':
+          handleNext();
+          break;
+        case 'playback:seek-forward':
+          handleSeekRelative(10);
+          break;
+        case 'playback:seek-backward':
+          handleSeekRelative(-10);
+          break;
+        case 'playback:speed-reset':
+          handleSpeedChange(1);
+          break;
+        case 'playback:toggle-loop':
+          setIsLooping((l) => {
+            pushToast(!l ? 'Loop On' : 'Loop Off', 'loop');
+            return !l;
+          });
+          break;
+        case 'audio:vol-up': {
+          const total = Math.min(2, Math.round((volume * audioBoost + 0.1) * 100) / 100);
+          handleVolumeChange(total);
+          triggerSideHud('volume', Math.round(total * 100));
+          break;
+        }
+        case 'audio:vol-down': {
+          const total = Math.max(0, Math.round((volume * audioBoost - 0.1) * 100) / 100);
+          handleVolumeChange(total);
+          triggerSideHud('volume', Math.round(total * 100));
+          break;
+        }
+        case 'audio:mute':
+          handleToggleMute();
+          break;
+        case 'audio:delay-up':
+          setAudioDelayMs((prev) => {
+            const next = Math.min(2000, prev + 50);
+            pushToast(`Audio delay: ${next > 0 ? `+${next}` : next}ms`, 'info');
+            return next;
+          });
+          break;
+        case 'audio:delay-down':
+          setAudioDelayMs((prev) => {
+            const next = Math.max(-2000, prev - 50);
+            pushToast(`Audio delay: ${next > 0 ? `+${next}` : next}ms`, 'info');
+            return next;
+          });
+          break;
+        case 'audio:delay-reset':
+          setAudioDelayMs(0);
+          pushToast('Audio delay: 0ms', 'info');
+          break;
+        case 'video:aspect':
+          setVideoAdjustments((prev) => {
+            const idx = ASPECT_RATIO_CYCLE.indexOf(prev.aspectRatio);
+            const nextRatio = ASPECT_RATIO_CYCLE[(idx + 1) % ASPECT_RATIO_CYCLE.length];
+            const label =
+              nextRatio === 'auto' ? 'Default (Auto)' : nextRatio === 'cover' ? 'Fill (Cover)' : nextRatio;
+            pushToast(`Aspect Ratio: ${label}`, 'info');
+            return { ...prev, aspectRatio: nextRatio, aspect: nextRatio === 'cover' ? 'cover' : 'contain' };
+          });
+          break;
+        case 'video:zoom':
+          setVideoAdjustments((prev) => {
+            const idx = ZOOM_CYCLE.findIndex((z) => Math.abs(z - prev.zoom) < 0.01);
+            const nextZoom = ZOOM_CYCLE[(idx + 1) % ZOOM_CYCLE.length];
+            pushToast(`Crop / Zoom: ${Math.round(nextZoom * 100)}%`, 'info');
+            return { ...prev, zoom: nextZoom };
+          });
+          break;
+        case 'video:rotate':
+          setVideoAdjustments((prev) => {
+            const nextRot = (prev.rotation + 90) % 360;
+            pushToast(`Rotation: ${nextRot}°`, 'info');
+            return { ...prev, rotation: nextRot };
+          });
+          break;
+        case 'video:mirror':
+          setVideoAdjustments((prev) => {
+            const next = !prev.mirror;
+            pushToast(next ? 'Mirror Flip: On' : 'Mirror Flip: Off', 'info');
+            return { ...prev, mirror: next };
+          });
+          break;
+        case 'video:screenshot':
+          handleSnapshot();
+          break;
+        case 'sub:toggle':
+          handleToggleSubtitles();
+          break;
+        case 'sub:load':
+          void handleLoadSubtitleFile();
+          break;
+        case 'sub:delay-up':
+          setSubtitleDelay((prev) => {
+            const next = Math.round((prev + 0.05) * 1000) / 1000;
+            const ms = Math.round(next * 1000);
+            pushToast(`Subtitle delay: ${ms > 0 ? `+${ms}` : ms}ms`, 'sub');
+            return next;
+          });
+          break;
+        case 'sub:delay-down':
+          setSubtitleDelay((prev) => {
+            const next = Math.round((prev - 0.05) * 1000) / 1000;
+            const ms = Math.round(next * 1000);
+            pushToast(`Subtitle delay: ${ms > 0 ? `+${ms}` : ms}ms`, 'sub');
+            return next;
+          });
+          break;
+        case 'sub:delay-reset':
+          setSubtitleDelay(0);
+          pushToast('Subtitle delay: 0ms', 'sub');
+          break;
+        case 'help:shortcuts':
+          setShowShortcuts(true);
+          break;
+        default:
+          break;
+      }
+    });
+    return () => off?.();
+  }, [
+    playlist,
+    currentMedia,
+    volume,
+    audioBoost,
+    handleOpenFiles,
+    handleOpenFolder,
+    handleTogglePlaylist,
+    handleToggleStudio,
+    handleToggleClip,
+    handleTogglePiP,
+    handleTogglePlay,
+    handleGoHome,
+    handlePrev,
+    handleNext,
+    handleSeekRelative,
+    handleSpeedChange,
+    handleVolumeChange,
+    handleToggleMute,
+    handleSnapshot,
+    handleToggleSubtitles,
+    handleLoadSubtitleFile,
+    triggerSideHud,
+    pushToast,
+  ]);
+
   // Drag & drop files (media + subtitles)
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -1623,10 +1814,17 @@ export default function App() {
             <EmptyState
               isDragging={isDragging}
               recentItems={recentItems}
+              playlist={playlist}
               appearance={appearance}
+              mediaServerPort={mediaServerPort}
               onOpenFiles={handleOpenFiles}
               onOpenFolder={handleOpenFolder}
               onPlayRecent={handlePlayRecent}
+              onPlayPlaylistIndex={(idx) => setCurrentIndex(idx)}
+              onPlaySystemMedia={(items, idx) => {
+                setPlaylist(items);
+                setCurrentIndex(idx);
+              }}
               onClearRecent={handleClearRecent}
               onOpenCustomise={() => {
                 setStudioInitialTab('subs');

@@ -1,122 +1,485 @@
-import React from 'react';
-import { Clock, FileVideo, FolderOpen, Music, Pencil, Trash2, Upload } from 'lucide-react';
-import { CustomAppearance, RecentMediaItem } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Clock,
+  Coffee,
+  Download,
+  FileVideo,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  Library,
+  ListMusic,
+  Music,
+  Pencil,
+  Play,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { CustomAppearance, MediaItem, RecentMediaItem } from '../types';
 import { formatTime } from '../utils/format';
 import { OpenPlayLogo } from './OpenPlayLogo';
+
+type SidebarSection = 'playlist' | 'library' | 'videos' | 'music' | 'downloads' | 'screenshots';
+
+interface SystemMediaItem {
+  id: string;
+  name: string;
+  path: string;
+  url: string;
+  ext: string;
+  kind: 'video' | 'audio' | 'image';
+}
 
 interface EmptyStateProps {
   isDragging: boolean;
   recentItems: RecentMediaItem[];
+  playlist: MediaItem[];
   appearance: CustomAppearance;
+  mediaServerPort: number;
   onOpenFiles: () => void;
   onOpenFolder: () => void;
   onPlayRecent: (item: RecentMediaItem) => void;
+  onPlayPlaylistIndex: (index: number) => void;
+  onPlaySystemMedia: (items: MediaItem[], index: number) => void;
   onClearRecent: () => void;
   onOpenCustomise: () => void;
 }
 
+const SECTION_LABELS: Record<SidebarSection, string> = {
+  playlist: 'Playlist',
+  library: 'Media Library',
+  videos: 'My Videos',
+  music: 'My Music',
+  downloads: 'Downloads',
+  screenshots: 'My Pictures',
+};
+
 export const EmptyState: React.FC<EmptyStateProps> = ({
   isDragging,
   recentItems,
+  playlist,
   appearance,
+  mediaServerPort,
   onOpenFiles,
   onOpenFolder,
   onPlayRecent,
+  onPlayPlaylistIndex,
+  onPlaySystemMedia,
   onClearRecent,
   onOpenCustomise,
 }) => {
+  const [activeSection, setActiveSection] = useState<SidebarSection>('playlist');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [systemItems, setSystemItems] = useState<SystemMediaItem[]>([]);
+  const [isLoadingSystem, setIsLoadingSystem] = useState(false);
+
   const hasWallpaper = Boolean(appearance.wallpaperDataUrl);
+
+  useEffect(() => {
+    if (
+      activeSection !== 'videos' &&
+      activeSection !== 'music' &&
+      activeSection !== 'downloads' &&
+      activeSection !== 'screenshots'
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingSystem(true);
+    setSystemItems([]);
+
+    window.openplay
+      ?.listSystemMedia(activeSection)
+      .then((res) => {
+        if (!cancelled) setSystemItems(res ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setSystemItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSystem(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection]);
+
+  const query = searchQuery.trim().toLowerCase();
+
+  const filteredPlaylist = useMemo(
+    () =>
+      query
+        ? playlist.filter((item) => item.name.toLowerCase().includes(query))
+        : playlist,
+    [playlist, query]
+  );
+
+  const filteredRecent = useMemo(
+    () =>
+      query
+        ? recentItems.filter((item) => item.name.toLowerCase().includes(query))
+        : recentItems,
+    [recentItems, query]
+  );
+
+  const filteredSystem = useMemo(
+    () =>
+      query
+        ? systemItems.filter((item) => item.name.toLowerCase().includes(query))
+        : systemItems,
+    [systemItems, query]
+  );
 
   return (
     <div
-      className={`empty-state ${isDragging ? 'is-dragging' : ''} ${hasWallpaper ? 'has-wallpaper' : ''}`}
+      className={`empty-state vlc-shell ${isDragging ? 'is-dragging' : ''} ${hasWallpaper ? 'has-wallpaper' : ''}`}
       style={
         hasWallpaper
           ? {
-              backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.56)), url("${appearance.wallpaperDataUrl}")`,
+              backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.48), rgba(0, 0, 0, 0.64)), url("${appearance.wallpaperDataUrl}")`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
             }
           : undefined
       }
     >
-      <div className="empty-scroll-wrap">
-        <div className="empty-card">
-          <div className="empty-icon">
-            <OpenPlayLogo size={64} />
-          </div>
-          <h1 className="empty-brand-title">
-            Open<span>Play</span>
-          </h1>
-
-          <div className="empty-actions">
-            <button className="btn-primary" onClick={onOpenFiles}>
-              <Upload size={16} />
-              <span>Open Media</span>
-            </button>
-            <button className="btn-secondary" onClick={onOpenFolder}>
-              <FolderOpen size={16} />
-              <span>Open Folder</span>
-            </button>
-          </div>
-
-          {appearance.showDropHint && (
-            <div className="empty-hint">Drop a video or audio file anywhere to play</div>
-          )}
+      {/* VLC-style left sidebar */}
+      <aside className="vlc-sidebar" aria-label="Media Library Sidebar">
+        <div className="vlc-sidebar-group">
+          <div className="vlc-sidebar-heading">Library</div>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'playlist' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('playlist')}
+          >
+            <ListMusic size={15} />
+            <span>Playlist</span>
+          </button>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'library' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('library')}
+          >
+            <Library size={15} />
+            <span>Media Library</span>
+          </button>
         </div>
 
-        {appearance.showContinueWatching && recentItems.length > 0 && (
-          <section className="recent-section">
-            <div className="recent-header">
-              <div className="recent-title">
-                <Clock size={14} />
-                <span>Continue Watching</span>
+        <div className="vlc-sidebar-group">
+          <div className="vlc-sidebar-heading">My Computer</div>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'videos' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('videos')}
+          >
+            <Film size={15} />
+            <span>My Videos</span>
+          </button>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'music' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('music')}
+          >
+            <Music size={15} />
+            <span>My Music</span>
+          </button>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'downloads' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('downloads')}
+          >
+            <Download size={15} />
+            <span>Downloads</span>
+          </button>
+          <button
+            className={`vlc-sidebar-item ${activeSection === 'screenshots' ? 'is-active' : ''}`}
+            onClick={() => setActiveSection('screenshots')}
+          >
+            <ImageIcon size={15} />
+            <span>My Pictures</span>
+          </button>
+        </div>
+
+        <div className="vlc-sidebar-footer">
+          <button
+            className="vlc-donate-btn"
+            onClick={() => window.openplay?.openExternal('https://buymeacoffee.com/sakthiispeaks')}
+            title="Support OpenPlay on Buy Me a Coffee"
+          >
+            <Coffee size={14} />
+            <span>Buy me a coffee</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main content pane */}
+      <div className="vlc-main-pane">
+        <div className="vlc-pane-header">
+          <h2 className="vlc-pane-title">{SECTION_LABELS[activeSection]}</h2>
+          <div className="vlc-search-wrap">
+            <Search size={13} className="vlc-search-icon" />
+            <input
+              type="search"
+              className="vlc-search-input"
+              placeholder="Search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search library"
+            />
+          </div>
+        </div>
+
+        <div className="vlc-pane-body">
+          {activeSection === 'playlist' && filteredPlaylist.length === 0 && !query && (
+            <div className="empty-card">
+              <div className="empty-icon">
+                <OpenPlayLogo size={64} />
               </div>
-              <button className="text-reset-btn" onClick={onClearRecent}>
-                <Trash2 size={12} />
-                <span>Clear history</span>
-              </button>
+              <h1 className="empty-brand-title">
+                Open<span>Play</span>
+              </h1>
+
+              <div className="empty-actions">
+                <button className="btn-primary" onClick={onOpenFiles}>
+                  <Upload size={16} />
+                  <span>Open Media</span>
+                </button>
+                <button className="btn-secondary" onClick={onOpenFolder}>
+                  <FolderOpen size={16} />
+                  <span>Open Folder</span>
+                </button>
+              </div>
+
+              {appearance.showDropHint && (
+                <div className="empty-hint">Drop a video or audio file anywhere to play</div>
+              )}
             </div>
-            <div className="recent-grid">
-              {recentItems.slice(0, 6).map((item) => {
-                const pct =
-                  item.duration > 0
-                    ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100))
-                    : 0;
+          )}
+
+          {activeSection === 'playlist' && filteredPlaylist.length > 0 && (
+            <div className="vlc-file-list">
+              {filteredPlaylist.map((item) => {
+                const origIndex = playlist.findIndex((p) => p.id === item.id);
                 return (
                   <button
-                    key={item.path || item.name}
-                    className="recent-card"
-                    onClick={() => onPlayRecent(item)}
+                    key={item.id}
+                    className="vlc-file-row"
+                    onClick={() => onPlayPlaylistIndex(origIndex >= 0 ? origIndex : 0)}
                   >
-                    <div className="recent-card-top">
-                      <div className="recent-icon">
-                        {item.kind === 'audio' ? <Music size={18} /> : <FileVideo size={18} />}
-                      </div>
-                      <span className="recent-ext">{item.ext.toUpperCase()}</span>
-                    </div>
-                    <div className="recent-name" title={item.name}>
+                    <span className="vlc-file-icon">
+                      {item.kind === 'audio' ? <Music size={15} /> : <FileVideo size={15} />}
+                    </span>
+                    <span className="vlc-file-name" title={item.name}>
                       {item.name}
-                    </div>
-                    <div className="recent-meta">
-                      {formatTime(item.currentTime)} / {formatTime(item.duration)}
-                    </div>
-                    <div className="recent-progress-track">
-                      <div className="recent-progress-fill" style={{ width: `${pct}%` }} />
-                    </div>
+                    </span>
+                    <span className="vlc-file-ext">{item.ext.toUpperCase()}</span>
+                    <Play size={13} className="vlc-file-play" />
                   </button>
                 );
               })}
             </div>
-          </section>
-        )}
-      </div>
+          )}
 
-      {/* Chrome-style bottom-right Customise OpenPlay pill button */}
-      <button className="customise-fab" onClick={onOpenCustomise}>
-        <Pencil size={13} />
-        <span>Customise OpenPlay</span>
-      </button>
+          {activeSection === 'playlist' && query && filteredPlaylist.length === 0 && (
+            <div className="vlc-empty-note">No playlist items matching “{searchQuery}”.</div>
+          )}
+
+          {activeSection === 'library' && (
+            <section className="recent-section vlc-library-section">
+              <div className="recent-header">
+                <div className="recent-title">
+                  <Clock size={14} />
+                  <span>Continue Watching</span>
+                </div>
+                {recentItems.length > 0 && (
+                  <button className="text-reset-btn" onClick={onClearRecent}>
+                    <Trash2 size={12} />
+                    <span>Clear history</span>
+                  </button>
+                )}
+              </div>
+              {filteredRecent.length === 0 ? (
+                <div className="vlc-empty-note">
+                  {query
+                    ? `No library items matching “${searchQuery}”.`
+                    : 'Your recently played videos and audio will appear here.'}
+                </div>
+              ) : (
+                <div className="recent-grid">
+                  {filteredRecent.slice(0, 18).map((item) => {
+                    const pct =
+                      item.duration > 0
+                        ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100))
+                        : 0;
+                    return (
+                      <button
+                        key={item.path || item.name}
+                        className="recent-card"
+                        onClick={() => onPlayRecent(item)}
+                      >
+                        <div className="recent-card-top">
+                          <div className="recent-icon">
+                            {item.kind === 'audio' ? <Music size={18} /> : <FileVideo size={18} />}
+                          </div>
+                          <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                        </div>
+                        <div className="recent-name" title={item.name}>
+                          {item.name}
+                        </div>
+                        <div className="recent-meta">
+                          {formatTime(item.currentTime)} / {formatTime(item.duration)}
+                        </div>
+                        <div className="recent-progress-track">
+                          <div className="recent-progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(activeSection === 'videos' ||
+            activeSection === 'music' ||
+            activeSection === 'downloads') && (
+            <>
+              {isLoadingSystem ? (
+                <div className="vlc-empty-note">Scanning {SECTION_LABELS[activeSection]}…</div>
+              ) : filteredSystem.length === 0 ? (
+                <div className="vlc-empty-note">
+                  {query
+                    ? `No files matching “${searchQuery}”.`
+                    : `No media files found in ${SECTION_LABELS[activeSection]}.`}
+                </div>
+              ) : (
+                <div className="vlc-file-list">
+                  {filteredSystem.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      className="vlc-file-row"
+                      onClick={() => {
+                        const playable: MediaItem[] = filteredSystem
+                          .filter((x): x is SystemMediaItem & { kind: 'video' | 'audio' } => x.kind !== 'image')
+                          .map((x) => ({
+                            id: x.id,
+                            name: x.name,
+                            path: x.path,
+                            url: x.url,
+                            ext: x.ext,
+                            kind: x.kind,
+                          }));
+                        onPlaySystemMedia(playable, idx);
+                      }}
+                    >
+                      {activeSection !== 'music' && mediaServerPort > 0 && item.path ? (
+                        <img
+                          className="vlc-file-thumb"
+                          src={`http://127.0.0.1:${mediaServerPort}/api/thumbnail?path=${encodeURIComponent(item.path)}&t=5`}
+                          alt=""
+                          loading="lazy"
+                        />
+                      ) : (
+                        <span className="vlc-file-icon">
+                          {item.kind === 'audio' ? <Music size={15} /> : <FileVideo size={15} />}
+                        </span>
+                      )}
+                      <span className="vlc-file-name" title={item.name}>
+                        {item.name}
+                      </span>
+                      <span className="vlc-file-ext">{item.ext.toUpperCase()}</span>
+                      <Play size={13} className="vlc-file-play" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {activeSection === 'screenshots' && (
+            <>
+              {isLoadingSystem ? (
+                <div className="vlc-empty-note">Loading saved screenshots…</div>
+              ) : filteredSystem.length === 0 ? (
+                <div className="vlc-empty-note">
+                  {query
+                    ? `No screenshots matching “${searchQuery}”.`
+                    : 'No screenshots yet. Press Shift + S while playing a video to capture a frame.'}
+                </div>
+              ) : (
+                <div className="vlc-shots-grid">
+                  {filteredSystem.map((shot) => (
+                    <button
+                      key={shot.id}
+                      className="vlc-shot-card"
+                      onClick={() => window.openplay?.showItemInFolder(shot.path)}
+                      title={`Show ${shot.name} in Finder`}
+                    >
+                      <img src={shot.url} alt={shot.name} loading="lazy" />
+                      <span className="vlc-shot-name">{shot.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Optional compact Continue Watching preview right under Playlist empty card */}
+          {activeSection === 'playlist' &&
+            filteredPlaylist.length === 0 &&
+            !query &&
+            appearance.showContinueWatching &&
+            recentItems.length > 0 && (
+              <section className="recent-section">
+                <div className="recent-header">
+                  <div className="recent-title">
+                    <Clock size={14} />
+                    <span>Continue Watching</span>
+                  </div>
+                  <button className="text-reset-btn" onClick={onClearRecent}>
+                    <Trash2 size={12} />
+                    <span>Clear history</span>
+                  </button>
+                </div>
+                <div className="recent-grid">
+                  {recentItems.slice(0, 6).map((item) => {
+                    const pct =
+                      item.duration > 0
+                        ? Math.min(100, Math.max(0, (item.currentTime / item.duration) * 100))
+                        : 0;
+                    return (
+                      <button
+                        key={item.path || item.name}
+                        className="recent-card"
+                        onClick={() => onPlayRecent(item)}
+                      >
+                        <div className="recent-card-top">
+                          <div className="recent-icon">
+                            {item.kind === 'audio' ? <Music size={18} /> : <FileVideo size={18} />}
+                          </div>
+                          <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                        </div>
+                        <div className="recent-name" title={item.name}>
+                          {item.name}
+                        </div>
+                        <div className="recent-meta">
+                          {formatTime(item.currentTime)} / {formatTime(item.duration)}
+                        </div>
+                        <div className="recent-progress-track">
+                          <div className="recent-progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+        </div>
+
+        {/* Chrome-style bottom-right Customise OpenPlay pill button */}
+        <button className="customise-fab" onClick={onOpenCustomise}>
+          <Pencil size={13} />
+          <span>Customise OpenPlay</span>
+        </button>
+      </div>
     </div>
   );
 };

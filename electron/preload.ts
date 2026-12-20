@@ -37,6 +37,10 @@ const api = {
     ipcRenderer.invoke('file:find-nearby-subtitles', mediaPath),
   listSiblingMedia: (mediaPath: string): Promise<MediaFileInfo[]> =>
     ipcRenderer.invoke('file:list-sibling-media', mediaPath),
+  listSystemMedia: (
+    category: 'videos' | 'music' | 'downloads' | 'screenshots'
+  ): Promise<Array<Omit<MediaFileInfo, 'kind'> & { kind: 'video' | 'audio' | 'image' }>> =>
+    ipcRenderer.invoke('file:list-system-media', category),
   getMediaServerPort: (): Promise<number> => ipcRenderer.invoke('media:get-server-port'),
   probeMedia: (filePath: string): Promise<MediaProbeInfo> => ipcRenderer.invoke('media:probe', filePath),
   scanDirectory: (rootDir: string) => ipcRenderer.invoke('media:scan-directory', rootDir),
@@ -52,6 +56,7 @@ const api = {
     mode: 'fast' | 'accurate';
   }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('media:export-clip', options),
   showItemInFolder: (filePath: string): Promise<void> => ipcRenderer.invoke('shell:show-item', filePath),
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:open-external', url),
   logMediaError: (message: string): void => ipcRenderer.send('log:media-error', message),
   saveScreenshot: (payload: {
     dataUrl: string;
@@ -79,6 +84,13 @@ const api = {
     ipcRenderer.on('file:open-external', handler);
     return () => {
       ipcRenderer.removeListener('file:open-external', handler);
+    };
+  },
+  onMenuAction: (callback: (action: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, action: string) => callback(action);
+    ipcRenderer.on('menu:action', handler);
+    return () => {
+      ipcRenderer.removeListener('menu:action', handler);
     };
   },
   getPathForFile: (file: File): string => {

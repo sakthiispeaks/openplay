@@ -119,6 +119,9 @@ export interface OpenPlayWindowAPI {
   openSubtitleDialog: () => Promise<{ name: string; ext: string; content: string } | null>;
   findNearbySubtitles: (mediaPath: string) => Promise<Array<{ name: string; ext: string; content: string }>>;
   listSiblingMedia: (mediaPath: string) => Promise<MediaItem[]>;
+  listSystemMedia: (
+    category: 'videos' | 'music' | 'downloads' | 'screenshots'
+  ) => Promise<Array<Omit<MediaItem, 'kind'> & { kind: 'video' | 'audio' | 'image' }>>;
   getMediaServerPort: () => Promise<number>;
   probeMedia: (filePath: string) => Promise<MediaProbeInfo>;
   saveClipDialog: (defaultName: string) => Promise<string | null>;
@@ -130,6 +133,7 @@ export interface OpenPlayWindowAPI {
     mode: 'fast' | 'accurate';
   }) => Promise<{ ok: boolean; error?: string }>;
   showItemInFolder: (filePath: string) => Promise<void>;
+  openExternal: (url: string) => Promise<void>;
   logMediaError: (message: string) => void;
   saveScreenshot: (payload: {
     dataUrl: string;
@@ -143,6 +147,7 @@ export interface OpenPlayWindowAPI {
   parsePlaylist: (playlistPath: string) => Promise<MediaItem[]>;
   onFullscreenChanged: (callback: (isFullscreen: boolean) => void) => () => void;
   onOpenExternalFile: (callback: (item: MediaItem) => void) => () => void;
+  onMenuAction: (callback: (action: string) => void) => () => void;
   getPathForFile: (file: File) => string;
   platform: string;
 }

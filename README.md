@@ -1,5 +1,7 @@
 # OpenPlay v1.0
 
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sakthiispeaks)
+
 An **open-source, ad-free, offline-first desktop media player** for **macOS, Windows, and Linux**—built with Electron, React, TypeScript, and an embedded FFmpeg/FFprobe engine. Combines VLC's universal format support with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
 
 ---
