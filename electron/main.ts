@@ -1,6 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from 'electron';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import {
   ALL_AUDIO_EXTENSIONS,
@@ -125,9 +129,149 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+interface GithubReleaseAsset {
+  name: string;
+  browser_download_url: string;
+}
+
+function pickPlatformAsset(assets: GithubReleaseAsset[]): GithubReleaseAsset | undefined {
+  const arch = process.arch;
+  if (process.platform === 'darwin') {
+    if (arch === 'arm64') {
+      return assets.find((a) => /arm64.*mac\.zip$/i.test(a.name))
+        ?? assets.find((a) => /arm64.*\.zip$/i.test(a.name));
+    }
+    return assets.find((a) => /-mac\.zip$/i.test(a.name) && !/arm64/i.test(a.name))
+      ?? assets.find((a) => /\.zip$/i.test(a.name) && !/arm64/i.test(a.name));
+  }
+  if (process.platform === 'win32') {
+    return assets.find((a) => /\.exe$/i.test(a.name) && !/portable/i.test(a.name))
+      ?? assets.find((a) => /\.exe$/i.test(a.name));
+  }
+  if (process.platform === 'linux') {
+    if (arch === 'arm64') {
+      return assets.find((a) => /arm64.*\.AppImage$/i.test(a.name));
+    }
+    return assets.find((a) => /\.AppImage$/i.test(a.name) && !/arm64/i.test(a.name))
+      ?? assets.find((a) => /\.AppImage$/i.test(a.name));
+  }
+  return undefined;
+}
+
+async function downloadAndInstallUpdate(
+  asset: GithubReleaseAsset,
+  version: string,
+  showBox: (opts: Electron.MessageBoxOptions) => Promise<Electron.MessageBoxReturnValue>
+): Promise<void> {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'openplay-update-'));
+  const destFile = path.join(tmpDir, asset.name);
+
+  if (mainWindow) {
+    mainWindow.setTitle(`OpenPlay — Downloading v${version}…`);
+  }
+
+  const res = await fetch(asset.browser_download_url, {
+    headers: { 'User-Agent': `OpenPlay/${app.getVersion()}` },
+    redirect: 'follow',
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`Download failed (HTTP ${res.status})`);
+  }
+
+  await pipeline(
+    Readable.fromWeb(res.body as unknown as import('node:stream/web').ReadableStream),
+    fs.createWriteStream(destFile)
+  );
+
+  if (process.platform === 'darwin') {
+    const extractDir = path.join(tmpDir, 'extracted');
+    await fs.promises.mkdir(extractDir, { recursive: true });
+    await new Promise<void>((resolve, reject) => {
+      const unzip = spawn('/usr/bin/ditto', ['-xk', destFile, extractDir]);
+      unzip.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ditto exited ${code}`))));
+      unzip.on('error', reject);
+    });
+
+    const newAppPath = path.join(extractDir, 'OpenPlay.app');
+    if (!fs.existsSync(newAppPath)) {
+      throw new Error('OpenPlay.app not found inside downloaded archive.');
+    }
+
+    // Replace the currently running .app bundle safely after quit
+    const currentAppPath = app.isPackaged
+      ? path.resolve(process.execPath, '..', '..', '..')
+      : '/Applications/OpenPlay.app';
+    const targetApp = currentAppPath.endsWith('.app') ? currentAppPath : '/Applications/OpenPlay.app';
+
+    const scriptPath = path.join(tmpDir, 'apply-update.sh');
+    const script = `#!/bin/sh
+PID=$1
+while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+rm -rf "${targetApp}"
+cp -R "${newAppPath}" "${targetApp}"
+xattr -cr "${targetApp}" 2>/dev/null || true
+open "${targetApp}"
+rm -rf "${tmpDir}"
+`;
+    await fs.promises.writeFile(scriptPath, script, { mode: 0o755 });
+
+    const updater = spawn('/bin/sh', [scriptPath, String(process.pid)], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    updater.unref();
+    app.quit();
+    return;
+  }
+
+  if (process.platform === 'win32') {
+    const installer = spawn(destFile, ['/S'], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    installer.unref();
+    app.quit();
+    return;
+  }
+
+  if (process.platform === 'linux') {
+    await fs.promises.chmod(destFile, 0o755);
+    const appImagePath = process.env.APPIMAGE;
+    if (appImagePath && fs.existsSync(appImagePath)) {
+      const scriptPath = path.join(tmpDir, 'apply-update.sh');
+      const script = `#!/bin/sh
+PID=$1
+while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
+cp -f "${destFile}" "${appImagePath}"
+chmod +x "${appImagePath}"
+"${appImagePath}" &
+rm -rf "${tmpDir}"
+`;
+      await fs.promises.writeFile(scriptPath, script, { mode: 0o755 });
+      spawn('/bin/sh', [scriptPath, String(process.pid)], {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
+      app.quit();
+      return;
+    }
+    await shell.openPath(destFile);
+    await showBox({
+      type: 'info',
+      title: 'Update Downloaded',
+      message: `OpenPlay v${version} downloaded`,
+      detail: `Saved to ${destFile}.`,
+      buttons: ['OK'],
+    });
+  }
+}
+
 async function checkForAppUpdates(): Promise<void> {
   const currentVersion = app.getVersion();
   const releasesUrl = 'https://github.com/sakthiispeaks/openplay/releases';
+  const showBox = (opts: Electron.MessageBoxOptions) =>
+    mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
+
   try {
     const res = await fetch('https://api.github.com/repos/sakthiispeaks/openplay/releases/latest', {
       headers: {
@@ -136,26 +280,51 @@ async function checkForAppUpdates(): Promise<void> {
       },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { tag_name?: string; html_url?: string };
+    const data = (await res.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      assets?: GithubReleaseAsset[];
+    };
     const latestTag = data.tag_name ?? '';
     const latestClean = latestTag.replace(/^v/i, '');
     const targetUrl = data.html_url || releasesUrl;
 
-    const showBox = (opts: Electron.MessageBoxOptions) =>
-      mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
-
     if (latestClean && compareVersions(latestClean, currentVersion) > 0) {
+      const asset = pickPlatformAsset(data.assets ?? []);
       const choice = await showBox({
         type: 'info',
         title: 'Update Available',
         message: `OpenPlay v${latestClean} is available!`,
-        detail: `You are currently using v${currentVersion}. Download the latest release from GitHub to update.`,
-        buttons: ['Download Update', 'Later'],
+        detail: asset
+          ? `You are using v${currentVersion}. Click "Download & Install" to automatically download, install, and restart OpenPlay.`
+          : `You are using v${currentVersion}. Download the latest release from GitHub to update.`,
+        buttons: [asset ? 'Download & Install' : 'Open Download Page', 'Later'],
         defaultId: 0,
         cancelId: 1,
       });
+
       if (choice.response === 0) {
-        await shell.openExternal(targetUrl);
+        if (asset) {
+          try {
+            await downloadAndInstallUpdate(asset, latestClean, showBox);
+          } catch (err) {
+            if (mainWindow) mainWindow.setTitle('OpenPlay');
+            const fallback = await showBox({
+              type: 'error',
+              title: 'Auto-Update Failed',
+              message: 'Could not install the update automatically.',
+              detail: `${String(err)}\n\nYou can download it manually from GitHub Releases.`,
+              buttons: ['Open Releases Page', 'Close'],
+              defaultId: 0,
+              cancelId: 1,
+            });
+            if (fallback.response === 0) {
+              await shell.openExternal(targetUrl);
+            }
+          }
+        } else {
+          await shell.openExternal(targetUrl);
+        }
       }
     } else {
       await showBox({
@@ -167,8 +336,6 @@ async function checkForAppUpdates(): Promise<void> {
       });
     }
   } catch {
-    const showBox = (opts: Electron.MessageBoxOptions) =>
-      mainWindow ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts);
     const choice = await showBox({
       type: 'warning',
       title: 'Update Check Failed',
