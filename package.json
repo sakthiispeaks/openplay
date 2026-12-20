@@ -1,0 +1,107 @@
+{
+  "name": "openplay",
+  "version": "1.0.0",
+  "description": "Open-source, ad-free desktop media player with YouTube-style gestures, universal FFmpeg format playback, and a built-in clip cutter.",
+  "license": "MIT",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build": "npm run build:renderer && npm run build:main",
+    "start": "npm run build && electron .",
+    "dev": "npm run build:main && concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron . --dev\"",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "dist": "npm run build && npx --yes electron-builder",
+    "dist:mac": "npm run build && npx --yes electron-builder --mac",
+    "dist:win": "npm run build && npx --yes electron-builder --win",
+    "dist:linux": "npm run build && npx --yes electron-builder --linux"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0",
+    "lucide-react": "^0.469.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^34.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "wait-on": "^8.0.2"
+  },
+  "build": {
+    "appId": "com.openplay.desktop",
+    "productName": "OpenPlay",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**/*",
+      "node_modules/ffprobe-static/**/*"
+    ],
+    "fileAssociations": [
+      {
+        "ext": ["mp4", "m4v", "mp4v", "mkv", "mk3d", "mov", "qt", "webm", "avi", "divx", "ts", "mts", "m2ts", "tp", "tts", "mpg", "mpeg", "mpe", "mpv", "m1v", "m2v", "ps", "vob", "vro", "iso", "ifo", "mxf", "dv", "dif", "wmv", "asf", "wtv", "dvr-ms", "flv", "f4v", "3gp", "3g2", "3gpp", "ogv", "ogg", "ogm", "ogx", "rm", "rmvb", "amv", "bik", "gxf", "nsv", "nuv", "rec", "tod", "yuv"],
+        "name": "Video File",
+        "role": "Viewer",
+        "mimeType": "video/*"
+      },
+      {
+        "ext": ["mp3", "wav", "flac", "aac", "m4a", "oga", "opus", "wma", "ac3", "eac3", "dts", "truehd", "mka", "ape", "alac", "aiff"],
+        "name": "Audio File",
+        "role": "Viewer",
+        "mimeType": "audio/*"
+      },
+      {
+        "ext": ["srt", "ass", "ssa", "vtt", "sub", "idx", "smi"],
+        "name": "Subtitle File",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["m3u", "m3u8", "pls", "xspf", "cue"],
+        "name": "Media Playlist",
+        "role": "Viewer"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "assets/icon.png",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ]
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "icon": "assets/icon.png",
+      "mimeTypes": [
+        "video/mp4", "video/x-matroska", "video/webm", "video/quicktime",
+        "video/x-msvideo", "video/mp2t", "video/mpeg", "video/x-ms-wmv",
+        "video/x-flv", "video/3gpp", "video/ogg", "audio/mpeg", "audio/flac"
+      ],
+      "target": [
+        { "target": "AppImage", "arch": ["x64", "arm64"] },
+        { "target": "deb", "arch": ["x64", "arm64"] }
+      ]
+    }
+  }
+}
