@@ -75,7 +75,26 @@ function resolveUnpackedAsar(binPath: string): string {
     : binPath;
 }
 
+function isRunnableBinary(candidate: string): boolean {
+  if (!candidate || !fs.existsSync(candidate)) return false;
+  try {
+    execFileSync(candidate, ['-version'], { stdio: 'ignore', timeout: 3000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function findBinary(name: 'ffmpeg' | 'ffprobe'): string {
+  const candidates: string[] = [];
+
+  // 1. Prefer native system binaries first (always matches host CPU arch on Apple Silicon / Linux / Win)
+  if (process.platform !== 'win32') {
+    for (const dir of ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']) {
+      candidates.push(path.join(dir, name));
+    }
+  }
+
   try {
     const resolved = execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], {
       encoding: 'utf-8',
@@ -83,31 +102,59 @@ function findBinary(name: 'ffmpeg' | 'ffprobe'): string {
     })
       .split(/\r?\n/)[0]
       .trim();
-    if (resolved && fs.existsSync(resolved)) return resolved;
+    if (resolved) candidates.push(resolved);
   } catch {
     // ignore
   }
 
+  // 2. Check packaged Electron app.asar.unpacked path explicitly
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (resourcesPath) {
+    const exeName = process.platform === 'win32' ? `${name}.exe` : name;
+    if (name === 'ffmpeg') {
+      candidates.push(
+        path.join(resourcesPath, 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', exeName)
+      );
+    } else {
+      candidates.push(
+        path.join(
+          resourcesPath,
+          'app.asar.unpacked',
+          'node_modules',
+          'ffprobe-static',
+          'bin',
+          process.platform,
+          process.arch,
+          exeName
+        )
+      );
+    }
+  }
+
+  // 3. Fallback to require('ffmpeg-static') / require('ffprobe-static')
   try {
     if (name === 'ffmpeg') {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ffmpegStatic: string | null = require('ffmpeg-static');
       if (ffmpegStatic) {
-        const unpacked = resolveUnpackedAsar(ffmpegStatic);
-        if (fs.existsSync(unpacked)) return unpacked;
-        if (fs.existsSync(ffmpegStatic)) return ffmpegStatic;
+        candidates.push(resolveUnpackedAsar(ffmpegStatic), ffmpegStatic);
       }
     } else {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const ffprobeStatic: { path?: string } = require('ffprobe-static');
       if (ffprobeStatic?.path) {
-        const unpacked = resolveUnpackedAsar(ffprobeStatic.path);
-        if (fs.existsSync(unpacked)) return unpacked;
-        if (fs.existsSync(ffprobeStatic.path)) return ffprobeStatic.path;
+        candidates.push(resolveUnpackedAsar(ffprobeStatic.path), ffprobeStatic.path);
       }
     }
   } catch {
     // ignore
+  }
+
+  // Pick the first candidate that actually runs on this CPU architecture (prevents macOS EBADARCH -86)
+  for (const candidate of candidates) {
+    if (isRunnableBinary(candidate)) {
+      return candidate;
+    }
   }
 
   return name;
@@ -247,10 +294,30 @@ export function probeMedia(filePath: string): Promise<MediaProbeInfo> {
       filePath,
     ];
 
-    const proc = spawn(ffprobe, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+    let proc: ChildProcess;
+    try {
+      proc = spawn(ffprobe, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      resolve({
+        duration: 0,
+        videoCodec: null,
+        audioCodec: null,
+        width: 0,
+        height: 0,
+        pixFmt: null,
+        fps: null,
+        isHdr: false,
+        canCopyVideo: false,
+        isAudioOnly: false,
+        audioTracks: [],
+        subtitleTracks: [],
+        chapters: [],
+      });
+      return;
+    }
     const chunks: Buffer[] = [];
 
-    proc.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+    proc.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk));
     proc.on('error', () => {
       resolve({
         duration: 0,
