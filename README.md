@@ -1,8 +1,15 @@
-# OpenPlay v1.0
+# OpenPlay v1.0.3
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sakthiispeaks)
+[![Latest Release](https://img.shields.io/github/v/release/sakthiispeaks/openplay?style=for-the-badge&color=ff0033)](https://github.com/sakthiispeaks/openplay/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE)
 
-An **open-source, ad-free, offline-first desktop media player** for **macOS, Windows, and Linux**—built with Electron, React, TypeScript, and an embedded FFmpeg/FFprobe engine. Combines VLC's universal format support with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
+An **open-source, ad-free, offline-first desktop media player** for **macOS, Windows, and Linux**—built with Electron, React, TypeScript, and an embedded FFmpeg/FFprobe engine. Combines VLC's universal format support, top menu bar, and library sidebar with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
+
+> **macOS note:** Since the app is not Apple-notarized yet, if macOS says *"OpenPlay is damaged and can't be opened"* after installing the `.dmg`, run:
+> ```bash
+> xattr -cr /Applications/OpenPlay.app
+> ```
 
 ---
 
@@ -14,10 +21,13 @@ An **open-source, ad-free, offline-first desktop media player** for **macOS, Win
   - **Tier 3 (Legacy & Mobile):** `.wmv`, `.asf`, `.wtv`, `.dvr-ms`, `.flv`, `.f4v`, `.3gp`, `.3g2`, `.3gpp`, `.ogv`, `.ogg`, `.ogm`, `.ogx`, `.rm`, `.rmvb`, `.amv`, `.bik`, `.gxf`, `.nsv`, `.nuv`, `.rec`, `.tod`, `.yuv`
   - **Subtitles & Playlists:** `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.idx`, `.smi` and `.m3u`, `.m3u8`, `.pls`, `.xspf`, `.cue`
   - **Magic-Byte Header Probing:** Detects real container formats even when extensions are mislabeled (e.g., an `.mkv` renamed to `.mp4`).
+- **VLC-Style Library Sidebar & Native macOS Menu Bar**
+  - Left sidebar with **Library** (`Playlist`, `Media Library`) and **My Computer** (`My Videos`, `My Music`, `Downloads`, `My Pictures` screenshots) plus live search filtering.
+  - Full native macOS top menu bar (`OpenPlay`, `File`, `Edit`, `View`, `Playback`, `Audio`, `Video`, `Subtitles`, `Window`, `Help`) including **About OpenPlay**, **Check for Updates…**, and **Donate (Buy Me a Coffee)…**.
 - **Smart Hardware Acceleration & HDR-to-SDR Tone Mapping**
-  - Direct zero-overhead playback for native formats and smart `-c:v copy` remuxing (`-bsf:v dump_extra`, `-fps_mode passthrough`) for 8-bit `h264` / `vp8` / `vp9` / `av1`.
-  - Hardware-accelerated transcoding (`h264_videotoolbox` on macOS, `h264_nvenc` / `h264_qsv` / `h264_amf` on Windows, `h264_vaapi` on Linux) with automatic `libx264` fallback.
-  - Automatic **HDR10 / HLG → SDR (`bt709`)** Hable tone mapping via `zscale` when available.
+  - Direct zero-overhead playback for native formats and smart `-c:v copy` remuxing (`-fps_mode passthrough`) for verified 8-bit `h264` in `.mp4` / `.m4v` / `.mov`.
+  - Hardware-accelerated transcoding (`h264_videotoolbox` on macOS, `h264_nvenc` / `h264_qsv` / `h264_vaapi` on Windows/Linux) with automatic `libx264` fallback and runnable-binary architecture verification.
+  - Automatic **HDR10 / HLG → SDR (`bt709`)** Hable tone mapping via `zscale` with safe fallback.
 - **YouTube-Style Ambient Mode (`ui/ambient`)**
   - Throttled `12 FPS` `24×24` offscreen canvas sampler projecting a smooth, heavily blurred radial glow (`blur(80px)`, `400ms` transitions) around the video stage. Automatically fades in fullscreen and toggles in **Studio (`E`) → Video**.
 - **Audio, Sync & Studio Tools**
@@ -126,6 +136,12 @@ git push origin main
 git tag v1.0.0
 git push origin v1.0.0
 ```
+
+## Support
+
+If OpenPlay saves you time or became your go-to media player, consider supporting development:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sakthiispeaks)
 
 ## License
 
