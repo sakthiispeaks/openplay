@@ -1,0 +1,130 @@
+# OpenPlay v1.0
+
+An **open-source, ad-free, offline-first desktop media player** for **macOS, Windows, and Linux**—built with Electron, React, TypeScript, and an embedded FFmpeg/FFprobe engine. Combines VLC's universal format support with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
+
+---
+
+## Highlights
+
+- **Universal Offline Format Support (`core/formats`)**
+  - **Tier 1 (Core & Modern):** `.mp4`, `.m4v`, `.mp4v`, `.mkv`, `.mk3d`, `.mov`, `.qt`, `.webm`, `.avi`, `.divx`
+  - **Tier 2 (Broadcast, Disc & Camera):** `.ts`, `.mts`, `.m2ts`, `.tp`, `.tts`, `.mpg`, `.mpeg`, `.mpe`, `.mpv`, `.m1v`, `.m2v`, `.ps`, `.vob`, `.vro`, `.iso`, `.ifo`, `.mxf`, `.dv`, `.dif`
+  - **Tier 3 (Legacy & Mobile):** `.wmv`, `.asf`, `.wtv`, `.dvr-ms`, `.flv`, `.f4v`, `.3gp`, `.3g2`, `.3gpp`, `.ogv`, `.ogg`, `.ogm`, `.ogx`, `.rm`, `.rmvb`, `.amv`, `.bik`, `.gxf`, `.nsv`, `.nuv`, `.rec`, `.tod`, `.yuv`
+  - **Subtitles & Playlists:** `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.idx`, `.smi` and `.m3u`, `.m3u8`, `.pls`, `.xspf`, `.cue`
+  - **Magic-Byte Header Probing:** Detects real container formats even when extensions are mislabeled (e.g., an `.mkv` renamed to `.mp4`).
+- **Smart Hardware Acceleration & HDR-to-SDR Tone Mapping**
+  - Direct zero-overhead playback for native formats and smart `-c:v copy` remuxing (`-bsf:v dump_extra`, `-fps_mode passthrough`) for 8-bit `h264` / `vp8` / `vp9` / `av1`.
+  - Hardware-accelerated transcoding (`h264_videotoolbox` on macOS, `h264_nvenc` / `h264_qsv` / `h264_amf` on Windows, `h264_vaapi` on Linux) with automatic `libx264` fallback.
+  - Automatic **HDR10 / HLG → SDR (`bt709`)** Hable tone mapping via `zscale` when available.
+- **YouTube-Style Ambient Mode (`ui/ambient`)**
+  - Throttled `12 FPS` `24×24` offscreen canvas sampler projecting a smooth, heavily blurred radial glow (`blur(80px)`, `400ms` transitions) around the video stage. Automatically fades in fullscreen and toggles in **Studio (`E`) → Video**.
+- **Audio, Sync & Studio Tools**
+  - Unified **0%–200% VLC-style Volume Boost** with Web Audio `GainNode` and anti-clipping limiter (amber above `100%`, red-orange above `150%`).
+  - **10-band Audio Equalizer** with 6 presets and **Stable Volume** loudness normalization.
+  - Live **Bluetooth Audio Sync Delay (`J` / `K` ±50ms)** via Web Audio `DelayNode` and live **Subtitle Delay (`G` / `H` ±50ms)**.
+  - **Embedded & External Multi-Language Tracks**, cached instant WebVTT shifting across seeks, and **`.mkv` / `.mp4` Chapter Markers**.
+- **Folder Auto-Queue, Clip Cutter & Power Utilities**
+  - Natural-sorted sibling folder auto-queue (`Ep 2` before `Ep 10`), **Up Next in 5s** end-screen card, and **`.m3u` / `.m3u8` / `.xspf`** playlist import/export.
+  - Built-in **Clip Cutter (`X`)** for lossless (`-c copy`) or frame-accurate MP4 trimming.
+  - **Persistent Scene Bookmarks (`B`)** with clickable timeline dots and drawer list.
+  - **Instant Full-Res Screenshots (`S` / `Shift + S`)** saved to `Pictures/OpenPlay/` with shutter flash.
+  - **Picture-in-Picture / Always-on-Top (`Alt + P`)**, **Sleep Timer** with 5s fade-out, **Screen Lock**, **Live Media Info Inspector (`I`)**, **Rotation (`R`)**, **Mirror Flip**, and **Customise OpenPlay** themes/wallpapers.
+
+---
+
+## Keyboard & Mouse Shortcuts Reference
+
+### Keyboard Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek backward / forward `10s` (`Shift` for `5s`) |
+| `↑` / `↓` | Volume up / down `5%` (`0%–200%`) |
+| `Shift + ↑` / `↓` | Brightness up / down `5%` (`20%–150%`) |
+| `M` | Mute / Unmute |
+| `F` | Toggle Fullscreen |
+| `Alt + P` | Picture-in-Picture / Always-on-Top |
+| `N` / `P` *(or `Shift`)* | Next / Previous video in folder queue |
+| `,` / `.` | Step backward / forward `1 frame` |
+| `J` / `K` | Audio sync delay `−50ms` / `+50ms` |
+| `G` / `H` | Subtitle delay `−50ms` / `+50ms` |
+| `V` | Toggle subtitles |
+| `A` | Cycle aspect ratio (`Auto` / `Fill` / `16:9` / `21:9` / `4:3` / `1:1`) |
+| `C` | Cycle crop / zoom (`100%` / `115%` / `125%` / `133%`) |
+| `R` | Rotate video `90°` (`0° → 90° → 180° → 270°`) |
+| `[` / `]` / `\` | Set A–B Loop start / end / clear |
+| `B` | Add persistent scene bookmark |
+| `S` / `Shift + S` | Save full-res PNG screenshot (`Pictures/OpenPlay`) |
+| `I` | Toggle Media Info / Stats for Nerds |
+| `<` / `>` / `=` | Decrease / Increase / Reset playback speed (`1×`) |
+| `0` – `9` | Jump to `0%` – `90%` of video |
+| `X` | Toggle Clip Cutter drawer |
+| `E` | Toggle Studio drawer (EQ, Video, Style, Customise) |
+| `Q` | Toggle Queue & Bookmarks drawer |
+| `?` | Open Shortcuts & Gestures guide |
+| `Esc` | Close active overlay / exit fullscreen / return to Home |
+
+*(System shortcuts such as `Cmd/Ctrl + Q` and `Cmd/Ctrl + W` always pass through normally.)*
+
+### Mouse & Trackpad Gestures
+
+| Gesture | Action |
+| :--- | :--- |
+| **Single-click** | Play / Pause |
+| **Double-click left / right** | Seek `−10s` / `+10s` (stacks on rapid clicks) |
+| **Double-click center** | Toggle Fullscreen |
+| **Press & Hold anywhere (`≥ 250ms`)** | Temporary `2×` forward speed (muted automatically when holding from paused) |
+| **Middle-click** | Toggle Fullscreen |
+| **Right-click** | Desktop context quick menu |
+| **Scroll Up / Down** | Volume `+5%` / `−5%` (`0%–200%`, anywhere on video or volume controls) |
+| **Shift + Scroll Up / Down** | Brightness `+5%` / `−5%` (`20%–150%`) |
+| **Scroll Left / Right** | Seek `−10s` / `+10s` (`220ms` cooldown) |
+
+---
+
+## Local Development
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm start
+```
+
+For live Vite hot-reload development:
+```bash
+npm run dev
+```
+
+## Release Packaging
+
+Installers are configured with `electron-builder` (bundling `ffmpeg-static` and `ffprobe-static` via `asarUnpack` and registering OS file associations):
+
+```bash
+npm run dist        # Build for current OS
+npm run dist:mac    # macOS (.dmg, .zip — arm64, x64)
+npm run dist:win    # Windows (.exe NSIS & portable — x64)
+npm run dist:linux  # Linux (.AppImage, .deb — x64, arm64)
+```
+
+Before packaging locally on macOS, generate the `512×512` PNG icon from the included SVG:
+```bash
+qlmanage -t -s 512 -o assets assets/openplay-icon.svg && mv assets/openplay-icon.svg.png assets/icon.png
+```
+
+## Automated Releases (GitHub Actions)
+
+Pushing any `v*` tag triggers [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build and attach macOS, Windows, and Linux installers to a GitHub Release automatically:
+
+```bash
+git add .
+git commit -m "chore: freeze OpenPlay v1.0 release"
+git push origin main
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
