@@ -1,7 +1,10 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
+import '../main.dart';
 import '../models/media_item.dart';
 import '../services/storage_service.dart';
 import 'player_screen.dart';
@@ -21,11 +24,181 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadRecent();
+    Future.delayed(const Duration(milliseconds: 1200), _checkStartupDialogs);
   }
 
   Future<void> _loadRecent() async {
     final items = await StorageService.loadRecent();
     if (mounted) setState(() => _recent = items);
+  }
+
+  int _compareVersions(String a, String b) {
+    final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final len = pa.length > pb.length ? pa.length : pb.length;
+    for (var i = 0; i < len; i++) {
+      final diff = (i < pa.length ? pa[i] : 0) - (i < pb.length ? pb[i] : 0);
+      if (diff != 0) return diff;
+    }
+    return 0;
+  }
+
+  Future<void> _checkStartupDialogs() async {
+    if (!mounted) return;
+    final lastSeen = await StorageService.loadLastSeenVersion();
+    if (lastSeen != kMobileAppVersion) {
+      await StorageService.saveLastSeenVersion(kMobileAppVersion);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("What's New in OpenPlay v$kMobileAppVersion"),
+          content: const Text(
+            '• External subtitles (.srt, .ass, .vtt, .sub)\n'
+            '• Subtitle delay (±50ms), size & color picker\n'
+            '• Audio delay (±50ms) & 0%–200% Volume Boost\n'
+            '• Playback speed (0.5×–2.0×) & A–B Scene Loop\n'
+            '• Sleep Timer & persistent Scene Bookmarks\n'
+            '• Animated Audio Visualizer & custom themes\n'
+            '• Open Network Stream URL & update checker',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Got it'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    await _checkForUpdates(silent: true);
+  }
+
+  Future<void> _checkForUpdates({bool silent = false}) async {
+    const releasesUrl = 'https://github.com/sakthiispeaks/openplay/releases';
+    try {
+      final client = HttpClient();
+      final req = await client.getUrl(
+        Uri.parse('https://api.github.com/repos/sakthiispeaks/openplay/releases'),
+      );
+      req.headers.set('User-Agent', 'OpenPlay-Mobile/$kMobileAppVersion');
+      final res = await req.close();
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final body = await res.transform(utf8.decoder).join();
+      final list = jsonDecode(body) as List<dynamic>;
+      client.close();
+
+      Map<String, dynamic>? latestMobile;
+      for (final item in list) {
+        final m = item as Map<String, dynamic>;
+        final tag = (m['tag_name'] as String? ?? '');
+        if (tag.startsWith('mobile-v')) {
+          latestMobile = m;
+          break;
+        }
+      }
+
+      if (latestMobile == null) {
+        if (!silent && mounted) _showInfo('Up to date', 'OpenPlay v$kMobileAppVersion is the latest version.');
+        return;
+      }
+
+      final tag = latestMobile['tag_name'] as String? ?? '';
+      final ver = tag.replaceFirst('mobile-v', '');
+      final url = latestMobile['html_url'] as String? ?? releasesUrl;
+
+      if (_compareVersions(ver, kMobileAppVersion) > 0 && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Update Available'),
+            content: Text(
+              'OpenPlay Mobile v$ver is available!\n\nYou are using v$kMobileAppVersion. Open the GitHub release page to download the latest APK / IPA.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Later'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                },
+                child: const Text('Download'),
+              ),
+            ],
+          ),
+        );
+      } else if (!silent && mounted) {
+        _showInfo('You\'re up to date!', 'OpenPlay Mobile v$kMobileAppVersion is the latest version.');
+      }
+    } catch (_) {
+      if (!silent && mounted) {
+        _showInfo('Update Check Failed', 'Could not reach GitHub right now.');
+      }
+    }
+  }
+
+  void _showInfo(String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showThemePicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Customise OpenPlay',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: kThemePresets.map((preset) {
+                  final active = themeIdNotifier.value == preset.id;
+                  return ChoiceChip(
+                    selected: active,
+                    label: Text(preset.name),
+                    avatar: CircleAvatar(backgroundColor: preset.accent, radius: 7),
+                    onSelected: (_) async {
+                      themeIdNotifier.value = preset.id;
+                      await StorageService.saveThemeId(preset.id);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Version $kMobileAppVersion • MIT License',
+                style: TextStyle(fontSize: 11.5, color: Colors.white54),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openMediaFile() async {
@@ -51,7 +224,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final url = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1F),
         title: const Text('Open Network Stream'),
         content: TextField(
           controller: controller,
@@ -108,6 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final surface = Theme.of(context).colorScheme.surface;
     final filtered = _search.trim().isEmpty
         ? _recent
         : _recent
@@ -116,17 +290,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.play_circle_filled, color: Color(0xFFFF0033), size: 28),
-            SizedBox(width: 8),
-            Text(
+            Icon(Icons.play_circle_filled, color: accent, size: 28),
+            const SizedBox(width: 8),
+            const Text(
               'OpenPlay',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20),
             ),
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.system_update_alt),
+            tooltip: 'Check for Updates',
+            onPressed: () => _checkForUpdates(silent: false),
+          ),
+          IconButton(
+            icon: const Icon(Icons.palette_outlined),
+            tooltip: 'Customise Theme',
+            onPressed: _showThemePicker,
+          ),
           IconButton(
             icon: const Icon(Icons.coffee_outlined, color: Color(0xFFFFE24A)),
             tooltip: 'Buy me a coffee',
@@ -182,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   hintText: 'Search Continue Watching…',
                   prefixIcon: const Icon(Icons.search, size: 20),
                   filled: true,
-                  fillColor: const Color(0xFF1A1A1F),
+                  fillColor: surface,
                   contentPadding: const EdgeInsets.symmetric(vertical: 0),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -245,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF1A1A1F),
+                                color: surface,
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: Colors.white.withValues(alpha: 0.08),
@@ -262,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             : item.isAudio
                                                 ? Icons.music_note
                                                 : Icons.video_file,
-                                        color: const Color(0xFFFF0033),
+                                        color: accent,
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
@@ -294,7 +478,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         value: item.progress,
                                         minHeight: 3,
                                         backgroundColor: Colors.white12,
-                                        color: const Color(0xFFFF0033),
+                                        color: accent,
                                       ),
                                     ),
                                     const SizedBox(height: 4),

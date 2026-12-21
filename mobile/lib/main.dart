@@ -2,10 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'screens/home_screen.dart';
+import 'services/storage_service.dart';
 
-void main() {
+const String kMobileAppVersion = '1.1.0';
+
+final ValueNotifier<String> themeIdNotifier = ValueNotifier<String>('dark-red');
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  final savedTheme = await StorageService.loadThemeId();
+  themeIdNotifier.value = savedTheme;
+
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -22,29 +30,34 @@ class OpenPlayMobileApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFFF0033);
-    const bg = Color(0xFF0F0F0F);
-    const surface = Color(0xFF1A1A1F);
-
-    return MaterialApp(
-      title: 'OpenPlay',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: bg,
-        colorScheme: const ColorScheme.dark(
-          primary: accent,
-          secondary: accent,
-          surface: surface,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: bg,
-          elevation: 0,
-          centerTitle: false,
-        ),
-      ),
-      home: const HomeScreen(),
+    return ValueListenableBuilder<String>(
+      valueListenable: themeIdNotifier,
+      builder: (_, themeId, __) {
+        final preset = kThemePresets.firstWhere(
+          (t) => t.id == themeId,
+          orElse: () => kThemePresets.first,
+        );
+        return MaterialApp(
+          title: 'OpenPlay',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            scaffoldBackgroundColor: preset.bg,
+            colorScheme: ColorScheme.dark(
+              primary: preset.accent,
+              secondary: preset.accent,
+              surface: preset.surface,
+            ),
+            appBarTheme: AppBarTheme(
+              backgroundColor: preset.bg,
+              elevation: 0,
+              centerTitle: false,
+            ),
+          ),
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }
