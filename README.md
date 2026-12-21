@@ -165,10 +165,12 @@ git push origin v1.0.0
 
 ## OpenPlay Mobile (Android & iOS)
 
-Located in [`mobile/`](./mobile) — built with **Flutter** and **`media_kit` (`libmpv`)**:
-- Plays `.mkv`, `.mp4`, `.avi`, `.mov`, `.webm`, `.ts`, `.flv`, `.wmv`, `.mp3`, `.flac` & network streams (`.m3u8` / HTTP)
-- Double-tap seek (`±10s`), press-and-hold `2×` speed, swipe left for brightness, swipe right for **0%–200% volume boost**
-- Audio & subtitle track picker, aspect ratio cycle (`Fit` / `Fill` / `Stretch`), screen lock & Continue Watching resume
+Located in [`mobile/`](./mobile) — built with **Flutter** and **`media_kit` (`libmpv`)** with full format parity and desktop-class controls:
+- **All 52 video + 35 audio formats** (`.mp4`, `.mkv`, `.avi`, `.mov`, `.ts`, `.vob`, `.wmv`, `.flv`, `.3gp`, `.rmvb`, `.mxf`, `.wav`, `.mp3`, `.flac`, `.aac`, `.m4a`, `.opus`, `.wma`, `.alac`, `.aiff`, `.ac3`, `.eac3`, `.dts`, `.truehd`, etc.) + **Open Network Stream** (`.m3u8` / HTTP)
+- **Touch Gestures:** double-tap seek (`±10s`), press-and-hold `2×` speed, swipe left for brightness, swipe right for **0%–200% volume boost**
+- **Studio Tools:** external subtitles (`.srt`/`.ass`/`.vtt`/`.sub`), OpenSubtitles search, subtitle delay (`±50ms`), size & color picker, audio delay (`±50ms`), **Audio EQ presets**, playback speed (`0.5×–2.0×`)
+- **Video Controls:** aspect ratio cycle, rotation (`0°–270°`), mirror flip, crop/zoom (`100%–133%`), brightness/contrast/saturation sliders, Media Info HUD
+- **Queue & Extras:** multi-file Queue (`Previous`/`Next` + auto-advance), A–B Loop, Sleep Timer, persistent Scene Bookmarks, animated Audio Visualizer, custom themes, launch update check & "What's New" dialog
 - See [`mobile/README.md`](./mobile/README.md) for local build instructions.
 
 ## Support
