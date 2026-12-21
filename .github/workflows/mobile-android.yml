@@ -36,6 +36,13 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Set OpenPlay app name and exact icon
+        run: |
+          mkdir -p assets
+          cp ../assets/icon.png assets/icon.png
+          dart run flutter_launcher_icons
+          sed -i 's/android:label="openplay_mobile"/android:label="OpenPlay"/g' android/app/src/main/AndroidManifest.xml
+
       - name: Build release APK
         run: flutter build apk --release
 
