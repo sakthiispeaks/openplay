@@ -1,0 +1,31 @@
+name: AssembleMobileV3
+on: [workflow_dispatch]
+permissions: { contents: write }
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node -e "
+            const fs = require('fs'), path = require('path');
+            const files = fs.readdirSync('.upload_mobile_v2').sort();
+            const groups = {};
+            for (const f of files) {
+              const base = f.replace(/\.\d{3}$/, '');
+              (groups[base] ||= []).push(f);
+            }
+            for (const [k, parts] of Object.entries(groups)) {
+              const dest = k.replace(/__/g, '/');
+              fs.mkdirSync(path.dirname(dest), { recursive: true });
+              const b64 = parts.map(p => fs.readFileSync('.upload_mobile_v2/' + p, 'utf8')).join('');
+              fs.writeFileSync(dest, Buffer.from(b64, 'base64'));
+              console.log('Reassembled', dest);
+            }
+          "
+          rm -rf .upload_mobile_v2
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(mobile): add Studio tools, visualizer, themes, bookmarks and updater"
+          git push
