@@ -1,15 +1,30 @@
-/// Mirrors OpenPlay Desktop's format catalog (`src/shared/mediaFormats.ts`).
+/// 100% mirrored from OpenPlay Desktop (`src/shared/mediaFormats.ts`).
 class MediaFormats {
   static const List<String> videoExtensions = [
+    // Tier 1 — Core & Modern
     'mp4', 'm4v', 'mp4v', 'mkv', 'mk3d', 'mov', 'qt', 'webm', 'avi', 'divx',
+    // Tier 2 — Broadcast, Disc & Camera
     'ts', 'mts', 'm2ts', 'tp', 'tts', 'mpg', 'mpeg', 'mpe', 'mpv', 'm1v', 'm2v',
-    'ps', 'vob', 'vro', 'mxf', 'dv', 'wmv', 'asf', 'flv', 'f4v', '3gp', '3g2',
-    'ogv', 'ogg', 'ogm', 'rm', 'rmvb',
+    'ps', 'vob', 'vro', 'iso', 'ifo', 'mxf', 'dv', 'dif',
+    // Tier 3 — Legacy, Mobile & Niche
+    'wmv', 'asf', 'wtv', 'dvr-ms', 'flv', 'f4v', '3gp', '3g2', '3gpp',
+    'ogv', 'ogg', 'ogm', 'ogx', 'rm', 'rmvb', 'amv', 'bik', 'gxf',
+    'nsv', 'nuv', 'rec', 'tod', 'yuv',
   ];
 
   static const List<String> audioExtensions = [
-    'mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma', 'aiff', 'alac',
-    'ac3', 'eac3', 'dts', 'mka', 'amr',
+    'mp3', 'wav', 'flac', 'aac', 'm4a', 'oga', 'opus', 'wma', 'ac3',
+    'eac3', 'dts', 'dtshd', 'truehd', 'mka', 'ape', 'alac', 'aiff',
+    'aif', 'aifc', 'amr', 'awb', 'wv', 'tta', 'mpc', 'spx', 'caf',
+    'au', 'snd', 'ra', 'm4b', 'm4r', 'mp2', 'mp1', 'mid', 'midi',
+  ];
+
+  static const List<String> subtitleExtensions = [
+    'srt', 'ass', 'ssa', 'vtt', 'sub', 'idx', 'smi',
+  ];
+
+  static const List<String> playlistExtensions = [
+    'm3u', 'm3u8', 'pls', 'xspf', 'cue',
   ];
 
   static const List<String> allMediaExtensions = [

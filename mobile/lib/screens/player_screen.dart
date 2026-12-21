@@ -5,14 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/media_item.dart';
 import '../services/storage_service.dart';
 
 class PlayerScreen extends StatefulWidget {
   final MobileMediaItem item;
+  final List<MobileMediaItem> queue;
 
-  const PlayerScreen({super.key, required this.item});
+  const PlayerScreen({
+    super.key,
+    required this.item,
+    this.queue = const [],
+  });
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -24,6 +30,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   late final VideoController _controller;
   late final AnimationController _vizController;
 
+  late List<MobileMediaItem> _queue;
+  late int _queueIndex;
+  MobileMediaItem get _currentItem => _queue[_queueIndex];
+
   bool _controlsVisible = true;
   bool _isLocked = false;
   bool _isBoosted2x = false;
@@ -34,6 +44,22 @@ class _PlayerScreenState extends State<PlayerScreen>
   int _audioDelayMs = 0;
   double _subFontSize = 32;
   Color _subColor = Colors.white;
+  String _eqPreset = 'Flat';
+  int _rotation = 0;
+  bool _mirror = false;
+  double _zoom = 1.0;
+  double _videoBrightness = 0; // -100 to 100
+  double _videoContrast = 0;   // -100 to 100
+  double _videoSaturation = 0; // -100 to 100
+
+  static const Map<String, String> _eqFilters = {
+    'Flat': '',
+    'Bass Boost': 'equalizer=f=62:width_type=o:w=1.5:g=6,equalizer=f=125:width_type=o:w=1.5:g=4',
+    'Vocal Clarity': 'equalizer=f=1000:width_type=o:w=1.5:g=4,equalizer=f=2000:width_type=o:w=1.5:g=5',
+    'Cinema': 'equalizer=f=62:width_type=o:w=1.5:g=4,equalizer=f=4000:width_type=o:w=1.5:g=4,equalizer=f=8000:width_type=o:w=1.5:g=4',
+    'Treble Boost': 'equalizer=f=4000:width_type=o:w=1.5:g=4,equalizer=f=8000:width_type=o:w=1.5:g=6,equalizer=f=16000:width_type=o:w=1.5:g=6',
+    'Night Mode': 'equalizer=f=62:width_type=o:w=1.5:g=-4,equalizer=f=1000:width_type=o:w=1.5:g=3,equalizer=f=8000:width_type=o:w=1.5:g=-3',
+  };
 
   int? _loopAMs;
   int? _loopBMs;
@@ -61,6 +87,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void initState() {
     super.initState();
+    _queue = widget.queue.isNotEmpty ? [...widget.queue] : [widget.item];
+    final idx = _queue.indexWhere((x) => x.uri == widget.item.uri);
+    _queueIndex = idx >= 0 ? idx : 0;
+
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
@@ -96,29 +126,84 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
 
     _completedSub = _player.stream.completed.listen((done) {
-      if (done && _sleepAtEnd) {
+      if (!done) return;
+      if (_sleepAtEnd) {
         _sleepAtEnd = false;
         _player.pause();
         _showHud('Sleep timer ended');
+      } else if (_queueIndex < _queue.length - 1) {
+        _playQueueIndex(_queueIndex + 1);
       }
     });
 
     _playingSub = _player.stream.playing.listen((playing) {
-      if (playing && widget.item.isAudio) {
+      if (playing && _currentItem.isAudio) {
         _vizController.repeat(reverse: true);
       } else {
         _vizController.stop();
       }
     });
 
-    await _player.open(Media(widget.item.uri));
-    if (widget.item.positionMs > 3000 &&
-        widget.item.positionMs < widget.item.durationMs - 5000) {
-      await _player.seek(Duration(milliseconds: widget.item.positionMs));
+    await _player.open(Media(_currentItem.uri));
+    if (_currentItem.positionMs > 3000 &&
+        _currentItem.positionMs < _currentItem.durationMs - 5000) {
+      await _player.seek(Duration(milliseconds: _currentItem.positionMs));
       _showHud(
-          'Resumed at ${formatDuration(Duration(milliseconds: widget.item.positionMs))}');
+          'Resumed at ${formatDuration(Duration(milliseconds: _currentItem.positionMs))}');
     }
     _scheduleHideControls();
+  }
+
+  Future<void> _playQueueIndex(int idx) async {
+    if (idx < 0 || idx >= _queue.length) return;
+    _saveProgress();
+    setState(() {
+      _queueIndex = idx;
+      _loopAMs = null;
+      _loopBMs = null;
+    });
+    _bookmarks = await StorageService.loadBookmarks(_currentItem.uri);
+    await _player.open(Media(_currentItem.uri));
+    _showHud('Playing ${idx + 1}/${_queue.length}: ${_currentItem.name}');
+  }
+
+  void _showMediaInfo() {
+    final w = _player.state.width;
+    final h = _player.state.height;
+    final resText = (w != null && h != null && w > 0) ? '$w × $h' : '—';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Media Info'),
+        content: Text(
+          'File: ${_currentItem.name}\n'
+          'Format: ${_currentItem.ext.toUpperCase()}\n'
+          'Type: ${_currentItem.isAudio ? "Audio" : "Video"}\n'
+          'Resolution: $resText\n'
+          'Engine: libmpv (Hardware Accelerated)\n'
+          'Speed: ${_playbackRate}×\n'
+          'Volume Boost: ${_volumeBoost.round()}%\n'
+          'Audio Delay: ${_audioDelayMs}ms\n'
+          'Subtitle Delay: ${_subDelayMs}ms\n'
+          'EQ Preset: $_eqPreset\n'
+          'Queue: ${_queueIndex + 1} / ${_queue.length}',
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _searchOnlineSubtitles() async {
+    final base = _currentItem.name
+        .replaceAll(RegExp(r'\.[^.]+$'), '')
+        .replaceAll(RegExp(r'[@._-]+'), ' ')
+        .trim();
+    final url = Uri.parse(
+      'https://www.opensubtitles.org/en/search2/sublanguageid-all/moviename-${Uri.encodeComponent(base)}',
+    );
+    await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
   @override
@@ -147,9 +232,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _saveProgress() {
     final pos = _player.state.position.inMilliseconds;
     final dur = _player.state.duration.inMilliseconds;
-    if (dur > 0 || widget.item.isNetwork) {
+    if (dur > 0 || _currentItem.isNetwork) {
       StorageService.upsertRecent(
-        widget.item.copyWith(positionMs: pos, durationMs: dur),
+        _currentItem.copyWith(positionMs: pos, durationMs: dur),
       );
     }
   }
@@ -262,7 +347,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     final updated = [..._bookmarks, next]
       ..sort((a, b) => a.positionMs.compareTo(b.positionMs));
     setState(() => _bookmarks = updated);
-    await StorageService.saveBookmarks(widget.item.uri, updated);
+    await StorageService.saveBookmarks(_currentItem.uri, updated);
     _showHud('Bookmarked ${formatDuration(Duration(milliseconds: posMs))}');
   }
 
@@ -462,6 +547,114 @@ class _PlayerScreenState extends State<PlayerScreen>
                     icon: const Icon(Icons.subtitles),
                     label: const Text('Load External Subtitle (.srt / .ass / .vtt)'),
                   ),
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _searchOnlineSubtitles();
+                    },
+                    icon: const Icon(Icons.search),
+                    label: const Text('Search Online Subtitles (OpenSubtitles)'),
+                  ),
+
+                  const Divider(height: 24),
+
+                  // 10-Band Audio EQ Presets (via libmpv af)
+                  const Text('Audio Equalizer', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: _eqFilters.entries.map((entry) {
+                      return ChoiceChip(
+                        label: Text(entry.key),
+                        selected: _eqPreset == entry.key,
+                        onSelected: (_) {
+                          setState(() => _eqPreset = entry.key);
+                          setSheetState(() {});
+                          _setMpvProperty('af', entry.value);
+                          _showHud('EQ: ${entry.key}');
+                        },
+                      );
+                    }).toList(),
+                  ),
+
+                  const Divider(height: 24),
+
+                  // Video Adjustments (Rotation, Mirror, Zoom, Color)
+                  const Text('Video Controls', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.rotate_right, size: 16),
+                        label: Text('Rotate $_rotation°'),
+                        onPressed: () {
+                          _rotation = (_rotation + 90) % 360;
+                          _setMpvProperty('video-rotate', '$_rotation');
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.flip, size: 16),
+                        label: Text(_mirror ? 'Mirrored' : 'Mirror'),
+                        onPressed: () {
+                          _mirror = !_mirror;
+                          _setMpvProperty('vf', _mirror ? 'hflip' : '');
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                      ),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.zoom_in, size: 16),
+                        label: Text('Zoom ${(_zoom * 100).round()}%'),
+                        onPressed: () {
+                          const zooms = [1.0, 1.15, 1.25, 1.33];
+                          final nextIdx = (zooms.indexOf(_zoom) + 1) % zooms.length;
+                          _zoom = zooms[nextIdx];
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text('Brightness: ${_videoBrightness.round()}', style: const TextStyle(fontSize: 12)),
+                  Slider(
+                    min: -50,
+                    max: 50,
+                    value: _videoBrightness,
+                    onChanged: (v) {
+                      _videoBrightness = v;
+                      _setMpvProperty('brightness', '${v.round()}');
+                      setSheetState(() {});
+                    },
+                  ),
+                  Text('Contrast: ${_videoContrast.round()}', style: const TextStyle(fontSize: 12)),
+                  Slider(
+                    min: -50,
+                    max: 50,
+                    value: _videoContrast,
+                    onChanged: (v) {
+                      _videoContrast = v;
+                      _setMpvProperty('contrast', '${v.round()}');
+                      setSheetState(() {});
+                    },
+                  ),
+                  Text('Saturation: ${_videoSaturation.round()}', style: const TextStyle(fontSize: 12)),
+                  Slider(
+                    min: -50,
+                    max: 50,
+                    value: _videoSaturation,
+                    onChanged: (v) {
+                      _videoSaturation = v;
+                      _setMpvProperty('saturation', '${v.round()}');
+                      setSheetState(() {});
+                    },
+                  ),
 
                   const Divider(height: 24),
 
@@ -587,7 +780,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           onPressed: () async {
                             final updated = _bookmarks.where((x) => x.id != bm.id).toList();
                             setState(() => _bookmarks = updated);
-                            await StorageService.saveBookmarks(widget.item.uri, updated);
+                            await StorageService.saveBookmarks(_currentItem.uri, updated);
                             setSheetState(() {});
                           },
                         ),
@@ -697,22 +890,25 @@ class _PlayerScreenState extends State<PlayerScreen>
               fit: StackFit.expand,
               children: [
                 Center(
-                  child: Video(
-                    controller: _controller,
-                    fit: _fit,
-                    controls: NoVideoControls,
-                    subtitleViewConfiguration: SubtitleViewConfiguration(
-                      style: TextStyle(
-                        fontSize: _subFontSize,
-                        color: _subColor,
-                        fontWeight: FontWeight.w600,
-                        backgroundColor: Colors.black.withValues(alpha: 0.6),
+                  child: Transform.scale(
+                    scale: _zoom,
+                    child: Video(
+                      controller: _controller,
+                      fit: _fit,
+                      controls: NoVideoControls,
+                      subtitleViewConfiguration: SubtitleViewConfiguration(
+                        style: TextStyle(
+                          fontSize: _subFontSize,
+                          color: _subColor,
+                          fontWeight: FontWeight.w600,
+                          backgroundColor: Colors.black.withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
                   ),
                 ),
 
-                if (widget.item.isAudio)
+                if (_currentItem.isAudio)
                   Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -752,7 +948,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           child: Text(
-                            widget.item.name,
+                            _currentItem.name,
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -835,7 +1031,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                               ),
                               Expanded(
                                 child: Text(
-                                  widget.item.name,
+                                  _currentItem.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -843,6 +1039,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.info_outline, color: Colors.white),
+                                tooltip: 'Media Info',
+                                onPressed: _showMediaInfo,
                               ),
                               if (_sleepSecondsLeft != null)
                                 Padding(
@@ -884,12 +1085,20 @@ class _PlayerScreenState extends State<PlayerScreen>
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
+                              if (_queue.length > 1)
+                                IconButton(
+                                  iconSize: 30,
+                                  icon: const Icon(Icons.skip_previous, color: Colors.white),
+                                  onPressed: _queueIndex > 0
+                                      ? () => _playQueueIndex(_queueIndex - 1)
+                                      : null,
+                                ),
                               IconButton(
                                 iconSize: 36,
                                 icon: const Icon(Icons.replay_10, color: Colors.white),
                                 onPressed: () => _seekRelative(-10),
                               ),
-                              const SizedBox(width: 24),
+                              const SizedBox(width: 18),
                               StreamBuilder<bool>(
                                 stream: _player.stream.playing,
                                 builder: (_, snap) {
@@ -908,12 +1117,20 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   );
                                 },
                               ),
-                              const SizedBox(width: 24),
+                              const SizedBox(width: 18),
                               IconButton(
                                 iconSize: 36,
                                 icon: const Icon(Icons.forward_10, color: Colors.white),
                                 onPressed: () => _seekRelative(10),
                               ),
+                              if (_queue.length > 1)
+                                IconButton(
+                                  iconSize: 30,
+                                  icon: const Icon(Icons.skip_next, color: Colors.white),
+                                  onPressed: _queueIndex < _queue.length - 1
+                                      ? () => _playQueueIndex(_queueIndex + 1)
+                                      : null,
+                                ),
                             ],
                           ),
 

@@ -204,19 +204,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openMediaFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
+      allowMultiple: true,
       allowedExtensions: MediaFormats.allMediaExtensions,
     );
-    final file = result?.files.singleOrNull;
-    if (file?.path == null) return;
-    final pathStr = file!.path!;
-    final ext = p.extension(pathStr).replaceFirst('.', '').toLowerCase();
-    final item = MobileMediaItem(
-      name: p.basename(pathStr),
-      uri: pathStr,
-      ext: ext,
-      isAudio: MediaFormats.isAudio(ext),
-    );
-    await _launchPlayer(item);
+    final files = result?.files.where((f) => f.path != null).toList() ?? [];
+    if (files.isEmpty) return;
+    final items = files.map((f) {
+      final pathStr = f.path!;
+      final ext = p.extension(pathStr).replaceFirst('.', '').toLowerCase();
+      return MobileMediaItem(
+        name: p.basename(pathStr),
+        uri: pathStr,
+        ext: ext,
+        isAudio: MediaFormats.isAudio(ext),
+      );
+    }).toList();
+    await _launchPlayer(items.first, queue: items);
   }
 
   Future<void> _showOpenUrlDialog() async {
@@ -271,9 +274,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _launchPlayer(MobileMediaItem item) async {
+  Future<void> _launchPlayer(MobileMediaItem item, {List<MobileMediaItem>? queue}) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => PlayerScreen(item: item)),
+      MaterialPageRoute(
+        builder: (_) => PlayerScreen(
+          item: item,
+          queue: queue ?? [item],
+        ),
+      ),
     );
     await _loadRecent();
   }
