@@ -35,7 +35,14 @@ jobs:
         run: |
           mkdir -p assets
           cp ../assets/icon.png assets/icon.png
-          dart run flutter_launcher_icons
+          cat > flutter_launcher_icons.yaml << 'EOF'
+          flutter_launcher_icons:
+            android: false
+            ios: true
+            image_path: "assets/icon.png"
+            remove_alpha_ios: true
+          EOF
+          dart run flutter_launcher_icons -f flutter_launcher_icons.yaml
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OpenPlay" ios/Runner/Info.plist || true
           /usr/libexec/PlistBuddy -c "Set :CFBundleName OpenPlay" ios/Runner/Info.plist || true
 
