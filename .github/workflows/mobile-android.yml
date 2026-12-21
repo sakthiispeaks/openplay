@@ -40,7 +40,15 @@ jobs:
         run: |
           mkdir -p assets
           cp ../assets/icon.png assets/icon.png
-          dart run flutter_launcher_icons
+          cat > flutter_launcher_icons.yaml << 'EOF'
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: "assets/icon.png"
+            adaptive_icon_background: "#0F0F0F"
+            adaptive_icon_foreground: "assets/icon.png"
+          EOF
+          dart run flutter_launcher_icons -f flutter_launcher_icons.yaml
           sed -i 's/android:label="openplay_mobile"/android:label="OpenPlay"/g' android/app/src/main/AndroidManifest.xml
 
       - name: Build release APK
