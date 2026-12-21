@@ -31,6 +31,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Set OpenPlay app name and exact icon
+        run: |
+          mkdir -p assets
+          cp ../assets/icon.png assets/icon.png
+          dart run flutter_launcher_icons
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OpenPlay" ios/Runner/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName OpenPlay" ios/Runner/Info.plist || true
+
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign
 
