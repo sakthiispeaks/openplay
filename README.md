@@ -4,12 +4,18 @@
 [![Latest Release](https://img.shields.io/github/v/release/sakthiispeaks/openplay?style=for-the-badge&color=ff0033)](https://github.com/sakthiispeaks/openplay/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE)
 
-An **open-source, ad-free, offline-first desktop media player** for **macOS, Windows, and Linux**—built with Electron, React, TypeScript, and an embedded FFmpeg/FFprobe engine. Combines VLC's universal format support, top menu bar, and library sidebar with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
+An **open-source, ad-free, offline-first media player** for **macOS, Windows, Linux, Android, and iOS**—built with Electron + FFmpeg/FFprobe on desktop and Flutter + `libmpv` on mobile. Combines VLC's universal format support, top menu bar, and library sidebar with YouTube-style gestures, real-time Ambient Mode, and Chrome-style customisation.
 
-> **macOS note:** Since the app is not Apple-notarized yet, if macOS says *"OpenPlay is damaged and can't be opened"* after installing the `.dmg`, run:
+### Downloads (`v1.1.0`)
+- **Desktop (macOS, Windows, Linux):** [OpenPlay Desktop v1.1.0](https://github.com/sakthiispeaks/openplay/releases/tag/v1.1.0)
+- **Mobile (Android `.apk` & iOS `.ipa`):** [OpenPlay Mobile v1.1.0](https://github.com/sakthiispeaks/openplay/releases/tag/mobile-v1.1.0)
+
+> **macOS note:** Since the desktop app is not Apple-notarized yet, if macOS says *"OpenPlay is damaged and can't be opened"* after installing the `.dmg`, run:
 > ```bash
 > xattr -cr /Applications/OpenPlay.app
 > ```
+
+> **iOS note:** The release provides an unsigned `.ipa` — install via **AltStore / Sideloadly** or sign with your Apple ID in Xcode.
 
 ---
 
@@ -70,6 +76,7 @@ An **open-source, ad-free, offline-first desktop media player** for **macOS, Win
 | Shortcut | Action |
 | :--- | :--- |
 | `Space` | Play / Pause |
+| `Cmd/Ctrl + N` | Open Network Stream URL |
 | `←` / `→` | Seek backward / forward `10s` (`Shift` for `5s`) |
 | `↑` / `↓` | Volume up / down `5%` (`0%–200%`) |
 | `Shift + ↑` / `↓` | Brightness up / down `5%` (`20%–150%`) |
@@ -155,6 +162,14 @@ git push origin main
 git tag v1.0.0
 git push origin v1.0.0
 ```
+
+## OpenPlay Mobile (Android & iOS)
+
+Located in [`mobile/`](./mobile) — built with **Flutter** and **`media_kit` (`libmpv`)**:
+- Plays `.mkv`, `.mp4`, `.avi`, `.mov`, `.webm`, `.ts`, `.flv`, `.wmv`, `.mp3`, `.flac` & network streams (`.m3u8` / HTTP)
+- Double-tap seek (`±10s`), press-and-hold `2×` speed, swipe left for brightness, swipe right for **0%–200% volume boost**
+- Audio & subtitle track picker, aspect ratio cycle (`Fit` / `Fill` / `Stretch`), screen lock & Continue Watching resume
+- See [`mobile/README.md`](./mobile/README.md) for local build instructions.
 
 ## Support
 
