@@ -44,22 +44,37 @@ class _PlayerScreenState extends State<PlayerScreen>
   int _audioDelayMs = 0;
   double _subFontSize = 32;
   Color _subColor = Colors.white;
+  String _subFont = 'sans';
+  double _subBgOpacity = 0.65;
   String _eqPreset = 'Flat';
+  List<double> _eqGains = List<double>.filled(10, 0);
   int _rotation = 0;
   bool _mirror = false;
   double _zoom = 1.0;
   double _videoBrightness = 0; // -100 to 100
   double _videoContrast = 0;   // -100 to 100
   double _videoSaturation = 0; // -100 to 100
+  double? _preFadeVolume;
+  int? _upNextSeconds;
+  Timer? _upNextTimer;
+  double _dragStartX = 0;
+  int _dragStartPosMs = 0;
 
-  static const Map<String, String> _eqFilters = {
-    'Flat': '',
-    'Bass Boost': 'equalizer=f=62:width_type=o:w=1.5:g=6,equalizer=f=125:width_type=o:w=1.5:g=4',
-    'Vocal Clarity': 'equalizer=f=1000:width_type=o:w=1.5:g=4,equalizer=f=2000:width_type=o:w=1.5:g=5',
-    'Cinema': 'equalizer=f=62:width_type=o:w=1.5:g=4,equalizer=f=4000:width_type=o:w=1.5:g=4,equalizer=f=8000:width_type=o:w=1.5:g=4',
-    'Treble Boost': 'equalizer=f=4000:width_type=o:w=1.5:g=4,equalizer=f=8000:width_type=o:w=1.5:g=6,equalizer=f=16000:width_type=o:w=1.5:g=6',
-    'Night Mode': 'equalizer=f=62:width_type=o:w=1.5:g=-4,equalizer=f=1000:width_type=o:w=1.5:g=3,equalizer=f=8000:width_type=o:w=1.5:g=-3',
-  };
+  String _buildEqAfString(List<double> gains) {
+    final parts = <String>[];
+    for (var i = 0; i < kEqBands.length; i++) {
+      final g = gains[i];
+      if (g.abs() < 0.1) continue;
+      parts.add('equalizer=f=${kEqBands[i]}:width_type=o:w=1.5:g=${g.toStringAsFixed(1)}');
+    }
+    return parts.join(',');
+  }
+
+  String get _subFontFamily => _subFont == 'serif'
+      ? 'serif'
+      : _subFont == 'mono'
+          ? 'monospace'
+          : 'sans-serif';
 
   int? _loopAMs;
   int? _loopBMs;
@@ -132,7 +147,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         _player.pause();
         _showHud('Sleep timer ended');
       } else if (_queueIndex < _queue.length - 1) {
-        _playQueueIndex(_queueIndex + 1);
+        _startUpNextCountdown();
       }
     });
 
@@ -145,6 +160,13 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
 
     await _player.open(Media(_currentItem.uri));
+    if (_rotation != 0) await _setMpvProperty('video-rotate', '$_rotation');
+    if (_mirror) await _setMpvProperty('vf', 'hflip');
+    if (_subDelayMs != 0) await _setMpvProperty('sub-delay', (_subDelayMs / 1000).toStringAsFixed(3));
+    if (_audioDelayMs != 0) await _setMpvProperty('audio-delay', (_audioDelayMs / 1000).toStringAsFixed(3));
+    final eqAf = _buildEqAfString(_eqGains);
+    if (eqAf.isNotEmpty) await _setMpvProperty('af', eqAf);
+
     if (_currentItem.positionMs > 3000 &&
         _currentItem.positionMs < _currentItem.durationMs - 5000) {
       await _player.seek(Duration(milliseconds: _currentItem.positionMs));
@@ -154,8 +176,42 @@ class _PlayerScreenState extends State<PlayerScreen>
     _scheduleHideControls();
   }
 
+  void _startUpNextCountdown() {
+    _upNextTimer?.cancel();
+    if (!mounted) return;
+    setState(() => _upNextSeconds = 5);
+    _upNextTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if ((_upNextSeconds ?? 0) <= 1) {
+        t.cancel();
+        setState(() => _upNextSeconds = null);
+        _playQueueIndex(_queueIndex + 1);
+      } else {
+        setState(() => _upNextSeconds = _upNextSeconds! - 1);
+      }
+    });
+  }
+
+  void _cancelUpNext() {
+    _upNextTimer?.cancel();
+    setState(() => _upNextSeconds = null);
+  }
+
+  Future<void> _stepFrame(bool forward) async {
+    await _player.pause();
+    final platform = _player.platform;
+    if (platform is NativePlayer) {
+      await platform.command([forward ? 'frame-step' : 'frame-back-step']);
+    }
+    _showHud(forward ? 'Frame +1' : 'Frame −1');
+  }
+
   Future<void> _playQueueIndex(int idx) async {
     if (idx < 0 || idx >= _queue.length) return;
+    _cancelUpNext();
     _saveProgress();
     setState(() {
       _queueIndex = idx;
@@ -163,6 +219,23 @@ class _PlayerScreenState extends State<PlayerScreen>
       _loopBMs = null;
     });
     _bookmarks = await StorageService.loadBookmarks(_currentItem.uri);
+    final savedPrefs = await StorageService.loadPerVideoPrefs(_currentItem.uri);
+    if (savedPrefs != null) {
+      if (savedPrefs.fitIndex != null && savedPrefs.fitIndex! >= 0 && savedPrefs.fitIndex! < _fits.length) {
+        _fitIndex = savedPrefs.fitIndex!;
+        _fit = _fits[_fitIndex].$1;
+        _fitLabel = _fits[_fitIndex].$2;
+      }
+      if (savedPrefs.zoom != null) _zoom = savedPrefs.zoom!;
+      if (savedPrefs.rotation != null) _rotation = savedPrefs.rotation!;
+      if (savedPrefs.mirror != null) _mirror = savedPrefs.mirror!;
+      if (savedPrefs.subDelayMs != null) _subDelayMs = savedPrefs.subDelayMs!;
+      if (savedPrefs.audioDelayMs != null) _audioDelayMs = savedPrefs.audioDelayMs!;
+      if (savedPrefs.eqPreset != null && kEqPresets.containsKey(savedPrefs.eqPreset)) {
+        _eqPreset = savedPrefs.eqPreset!;
+        _eqGains = List<double>.from(kEqPresets[_eqPreset]!);
+      }
+    }
     await _player.open(Media(_currentItem.uri));
     _showHud('Playing ${idx + 1}/${_queue.length}: ${_currentItem.name}');
   }
@@ -213,6 +286,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _completedSub?.cancel();
     _playingSub?.cancel();
     _sleepTimer?.cancel();
+    _upNextTimer?.cancel();
     _hideTimer?.cancel();
     _hudTimer?.cancel();
     _vizController.dispose();
@@ -237,6 +311,18 @@ class _PlayerScreenState extends State<PlayerScreen>
         _currentItem.copyWith(positionMs: pos, durationMs: dur),
       );
     }
+    StorageService.savePerVideoPrefs(
+      _currentItem.uri,
+      PerVideoPrefs(
+        fitIndex: _fitIndex,
+        zoom: _zoom,
+        rotation: _rotation,
+        mirror: _mirror,
+        subDelayMs: _subDelayMs,
+        audioDelayMs: _audioDelayMs,
+        eqPreset: _eqPreset,
+      ),
+    );
   }
 
   void _showHud(String text) {
@@ -310,6 +396,10 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _setSleepTimer(int? minutes, {bool atEnd = false}) {
     _sleepTimer?.cancel();
+    if (_preFadeVolume != null) {
+      _player.setVolume(_preFadeVolume!);
+      _preFadeVolume = null;
+    }
     setState(() {
       _sleepAtEnd = atEnd;
       _sleepSecondsLeft = minutes != null ? minutes * 60 : null;
@@ -321,13 +411,24 @@ class _PlayerScreenState extends State<PlayerScreen>
           t.cancel();
           return;
         }
-        if ((_sleepSecondsLeft ?? 0) <= 1) {
+        final left = _sleepSecondsLeft ?? 0;
+        if (left <= 1) {
           t.cancel();
           _player.pause();
+          if (_preFadeVolume != null) {
+            _player.setVolume(_preFadeVolume!);
+            _preFadeVolume = null;
+          }
           setState(() => _sleepSecondsLeft = null);
           _showHud('Sleep timer: Paused');
         } else {
-          setState(() => _sleepSecondsLeft = _sleepSecondsLeft! - 1);
+          // Smooth 5-second volume fade-out before pausing
+          if (left <= 5) {
+            _preFadeVolume ??= _volumeBoost;
+            final ratio = (left - 1) / 5.0;
+            _player.setVolume((_preFadeVolume! * ratio).clamp(0.0, 200.0));
+          }
+          setState(() => _sleepSecondsLeft = left - 1);
         }
       });
     } else if (atEnd) {
@@ -539,6 +640,41 @@ class _PlayerScreenState extends State<PlayerScreen>
                       setSheetState(() {});
                     },
                   ),
+                  const Text('Subtitle Font', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ('Sans', 'sans'),
+                      ('Serif', 'serif'),
+                      ('Mono', 'mono'),
+                    ].map((entry) {
+                      return ChoiceChip(
+                        label: Text(entry.$1),
+                        selected: _subFont == entry.$2,
+                        onSelected: (_) {
+                          setState(() => _subFont = entry.$2);
+                          setSheetState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Subtitle Background Opacity', style: TextStyle(fontSize: 12)),
+                      Text('${(_subBgOpacity * 100).round()}%', style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                  Slider(
+                    min: 0,
+                    max: 1,
+                    value: _subBgOpacity,
+                    onChanged: (v) {
+                      setState(() => _subBgOpacity = v);
+                      setSheetState(() {});
+                    },
+                  ),
                   FilledButton.tonalIcon(
                     onPressed: () async {
                       Navigator.pop(ctx);
@@ -559,24 +695,80 @@ class _PlayerScreenState extends State<PlayerScreen>
 
                   const Divider(height: 24),
 
-                  // 10-Band Audio EQ Presets (via libmpv af)
-                  const Text('Audio Equalizer', style: TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
+                  // 10-Band Custom Audio EQ + Presets (via libmpv af)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('10-Band Audio Equalizer', style: TextStyle(fontWeight: FontWeight.w600)),
+                      TextButton(
+                        onPressed: () {
+                          _eqPreset = 'Flat';
+                          _eqGains = List<double>.filled(10, 0);
+                          _setMpvProperty('af', '');
+                          setState(() {});
+                          setSheetState(() {});
+                        },
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  ),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
-                    children: _eqFilters.entries.map((entry) {
+                    children: kEqPresets.entries.map((entry) {
                       return ChoiceChip(
                         label: Text(entry.key),
                         selected: _eqPreset == entry.key,
                         onSelected: (_) {
-                          setState(() => _eqPreset = entry.key);
+                          _eqPreset = entry.key;
+                          _eqGains = List<double>.from(entry.value);
+                          _setMpvProperty('af', _buildEqAfString(_eqGains));
+                          setState(() {});
                           setSheetState(() {});
-                          _setMpvProperty('af', entry.value);
                           _showHud('EQ: ${entry.key}');
                         },
                       );
                     }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 148,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: kEqBands.length,
+                      itemBuilder: (_, idx) {
+                        final freq = kEqBands[idx];
+                        final label = freq >= 1000 ? '${freq ~/ 1000}k' : '$freq';
+                        return SizedBox(
+                          width: 44,
+                          child: Column(
+                            children: [
+                              Text(
+                                '${_eqGains[idx] >= 0 ? '+' : ''}${_eqGains[idx].round()}',
+                                style: const TextStyle(fontSize: 10, color: Colors.white70),
+                              ),
+                              Expanded(
+                                child: RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Slider(
+                                    min: -12,
+                                    max: 12,
+                                    value: _eqGains[idx],
+                                    onChanged: (v) {
+                                      _eqPreset = 'Custom';
+                                      _eqGains[idx] = v;
+                                      _setMpvProperty('af', _buildEqAfString(_eqGains));
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Text(label, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
 
                   const Divider(height: 24),
@@ -886,6 +1078,27 @@ class _PlayerScreenState extends State<PlayerScreen>
               _player.setRate(_playbackRate);
             },
             onVerticalDragUpdate: (d) => _handleVerticalDrag(d, width),
+            onHorizontalDragStart: (d) {
+              if (_isLocked) return;
+              _dragStartX = d.localPosition.dx;
+              _dragStartPosMs = _player.state.position.inMilliseconds;
+            },
+            onHorizontalDragUpdate: (d) {
+              if (_isLocked) return;
+              final durMs = _player.state.duration.inMilliseconds;
+              if (durMs <= 0) return;
+              final deltaSec = ((d.localPosition.dx - _dragStartX) / width) * 90;
+              final targetMs = (_dragStartPosMs + (deltaSec * 1000).round()).clamp(0, durMs);
+              _showHud('Seek ${formatDuration(Duration(milliseconds: targetMs))}');
+            },
+            onHorizontalDragEnd: (d) {
+              if (_isLocked) return;
+              final durMs = _player.state.duration.inMilliseconds;
+              if (durMs <= 0) return;
+              final deltaSec = ((d.localPosition.dx - _dragStartX) / width) * 90;
+              final targetMs = (_dragStartPosMs + (deltaSec * 1000).round()).clamp(0, durMs);
+              _player.seek(Duration(milliseconds: targetMs));
+            },
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -900,8 +1113,9 @@ class _PlayerScreenState extends State<PlayerScreen>
                         style: TextStyle(
                           fontSize: _subFontSize,
                           color: _subColor,
+                          fontFamily: _subFontFamily,
                           fontWeight: FontWeight.w600,
-                          backgroundColor: Colors.black.withValues(alpha: 0.6),
+                          backgroundColor: Colors.black.withValues(alpha: _subBgOpacity),
                         ),
                       ),
                     ),
@@ -1094,11 +1308,17 @@ class _PlayerScreenState extends State<PlayerScreen>
                                       : null,
                                 ),
                               IconButton(
+                                iconSize: 26,
+                                tooltip: 'Previous Frame',
+                                icon: const Icon(Icons.chevron_left, color: Colors.white70),
+                                onPressed: () => _stepFrame(false),
+                              ),
+                              IconButton(
                                 iconSize: 36,
                                 icon: const Icon(Icons.replay_10, color: Colors.white),
                                 onPressed: () => _seekRelative(-10),
                               ),
-                              const SizedBox(width: 18),
+                              const SizedBox(width: 12),
                               StreamBuilder<bool>(
                                 stream: _player.stream.playing,
                                 builder: (_, snap) {
@@ -1117,11 +1337,17 @@ class _PlayerScreenState extends State<PlayerScreen>
                                   );
                                 },
                               ),
-                              const SizedBox(width: 18),
+                              const SizedBox(width: 12),
                               IconButton(
                                 iconSize: 36,
                                 icon: const Icon(Icons.forward_10, color: Colors.white),
                                 onPressed: () => _seekRelative(10),
+                              ),
+                              IconButton(
+                                iconSize: 26,
+                                tooltip: 'Next Frame',
+                                icon: const Icon(Icons.chevron_right, color: Colors.white70),
+                                onPressed: () => _stepFrame(true),
                               ),
                               if (_queue.length > 1)
                                 IconButton(
@@ -1152,16 +1378,39 @@ class _PlayerScreenState extends State<PlayerScreen>
                                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                                     ),
                                     Expanded(
-                                      child: Slider(
-                                        activeColor: accent,
-                                        inactiveColor: Colors.white24,
-                                        min: 0,
-                                        max: maxMs,
-                                        value: val,
-                                        onChanged: (ms) {
-                                          _player.seek(Duration(milliseconds: ms.round()));
-                                          _scheduleHideControls();
-                                        },
+                                      child: LayoutBuilder(
+                                        builder: (_, barConstraints) => Stack(
+                                          alignment: Alignment.centerLeft,
+                                          children: [
+                                            Slider(
+                                              activeColor: accent,
+                                              inactiveColor: Colors.white24,
+                                              min: 0,
+                                              max: maxMs,
+                                              value: val,
+                                              onChanged: (ms) {
+                                                _player.seek(Duration(milliseconds: ms.round()));
+                                                _scheduleHideControls();
+                                              },
+                                            ),
+                                            ..._bookmarks.map((bm) {
+                                              if (dur.inMilliseconds <= 0) return const SizedBox.shrink();
+                                              final frac = (bm.positionMs / dur.inMilliseconds).clamp(0.0, 1.0);
+                                              return Positioned(
+                                                left: frac * (barConstraints.maxWidth - 24) + 12,
+                                                top: 8,
+                                                child: Container(
+                                                  width: 6,
+                                                  height: 6,
+                                                  decoration: const BoxDecoration(
+                                                    color: Color(0xFFF59E0B),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                              );
+                                            }),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                     Text(
@@ -1172,6 +1421,59 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ),
                               );
                             },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                // YouTube-style Up Next 5s end-screen countdown card
+                if (_upNextSeconds != null && _queueIndex < _queue.length - 1)
+                  Positioned(
+                    right: 16,
+                    bottom: 64,
+                    child: Container(
+                      width: 240,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF16161C).withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Up Next in ${_upNextSeconds}s',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white70,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _queue[_queueIndex + 1].name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed: () => _playQueueIndex(_queueIndex + 1),
+                                  child: const Text('Play Now'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: _cancelUpNext,
+                                child: const Text('Cancel'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

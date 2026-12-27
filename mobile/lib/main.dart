@@ -7,12 +7,13 @@ import 'services/storage_service.dart';
 const String kMobileAppVersion = '1.1.0';
 
 final ValueNotifier<String> themeIdNotifier = ValueNotifier<String>('dark-red');
+final ValueNotifier<int?> accentColorNotifier = ValueNotifier<int?>(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final savedTheme = await StorageService.loadThemeId();
-  themeIdNotifier.value = savedTheme;
+  themeIdNotifier.value = await StorageService.loadThemeId();
+  accentColorNotifier.value = await StorageService.loadAccentColorValue();
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -33,29 +34,43 @@ class OpenPlayMobileApp extends StatelessWidget {
     return ValueListenableBuilder<String>(
       valueListenable: themeIdNotifier,
       builder: (_, themeId, __) {
-        final preset = kThemePresets.firstWhere(
-          (t) => t.id == themeId,
-          orElse: () => kThemePresets.first,
-        );
-        return MaterialApp(
-          title: 'OpenPlay',
-          debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: preset.bg,
-            colorScheme: ColorScheme.dark(
-              primary: preset.accent,
-              secondary: preset.accent,
-              surface: preset.surface,
-            ),
-            appBarTheme: AppBarTheme(
-              backgroundColor: preset.bg,
-              elevation: 0,
-              centerTitle: false,
-            ),
-          ),
-          home: const HomeScreen(),
+        return ValueListenableBuilder<int?>(
+          valueListenable: accentColorNotifier,
+          builder: (_, accentVal, __) {
+            final preset = kThemePresets.firstWhere(
+              (t) => t.id == themeId,
+              orElse: () => kThemePresets.first,
+            );
+            final accent = accentVal != null ? Color(accentVal) : preset.accent;
+            final brightness = preset.isLight ? Brightness.light : Brightness.dark;
+
+            return MaterialApp(
+              title: 'OpenPlay',
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData(
+                useMaterial3: true,
+                brightness: brightness,
+                scaffoldBackgroundColor: preset.bg,
+                colorScheme: preset.isLight
+                    ? ColorScheme.light(
+                        primary: accent,
+                        secondary: accent,
+                        surface: preset.surface,
+                      )
+                    : ColorScheme.dark(
+                        primary: accent,
+                        secondary: accent,
+                        surface: preset.surface,
+                      ),
+                appBarTheme: AppBarTheme(
+                  backgroundColor: preset.bg,
+                  elevation: 0,
+                  centerTitle: false,
+                ),
+              ),
+              home: const HomeScreen(),
+            );
+          },
         );
       },
     );

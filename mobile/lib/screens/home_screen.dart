@@ -19,6 +19,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<MobileMediaItem> _recent = [];
   String _search = '';
+  bool _gridView = false;
 
   @override
   void initState() {
@@ -54,13 +55,16 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (ctx) => AlertDialog(
           title: const Text("What's New in OpenPlay v$kMobileAppVersion"),
           content: const Text(
-            '• External subtitles (.srt, .ass, .vtt, .sub)\n'
-            '• Subtitle delay (±50ms), size & color picker\n'
-            '• Audio delay (±50ms) & 0%–200% Volume Boost\n'
-            '• Playback speed (0.5×–2.0×) & A–B Scene Loop\n'
-            '• Sleep Timer & persistent Scene Bookmarks\n'
-            '• Animated Audio Visualizer & custom themes\n'
-            '• Open Network Stream URL & update checker',
+            '• All 52 video + 35 audio formats (incl. WAV, MP3, FLAC, DTS, TrueHD)\n'
+            '• 10-band custom Audio EQ sliders + 6 presets\n'
+            '• External subtitles, delay (±50ms), size, color, font & opacity\n'
+            '• Frame-by-frame stepping (−1f / +1f) & horizontal swipe-to-seek\n'
+            '• Multi-file Queue + Up Next 5s countdown card\n'
+            '• Sleep Timer with 5s smooth volume fade-out\n'
+            '• Persistent Scene Bookmarks with seek-bar markers\n'
+            '• Per-video remembered settings & A–B Scene Loop\n'
+            '• 5 Desktop themes + 10 custom accent colors + List/Grid view\n'
+            '• Animated Audio Visualizer, Network Streams & Update Checker',
           ),
           actions: [
             FilledButton(
@@ -160,41 +164,100 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showThemePicker() {
     showModalBottomSheet(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Customise OpenPlay',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: kThemePresets.map((preset) {
-                  final active = themeIdNotifier.value == preset.id;
-                  return ChoiceChip(
-                    selected: active,
-                    label: Text(preset.name),
-                    avatar: CircleAvatar(backgroundColor: preset.accent, radius: 7),
-                    onSelected: (_) async {
-                      themeIdNotifier.value = preset.id;
-                      await StorageService.saveThemeId(preset.id);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Version $kMobileAppVersion • MIT License',
-                style: TextStyle(fontSize: 11.5, color: Colors.white54),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Customise OpenPlay',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        themeIdNotifier.value = 'dark-red';
+                        accentColorNotifier.value = null;
+                        await StorageService.saveThemeId('dark-red');
+                        await StorageService.saveAccentColorValue(null);
+                        setSheetState(() {});
+                      },
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Theme',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: kThemePresets.map((preset) {
+                    final active = themeIdNotifier.value == preset.id;
+                    return ChoiceChip(
+                      selected: active,
+                      label: Text(preset.name),
+                      avatar: CircleAvatar(backgroundColor: preset.accent, radius: 7),
+                      onSelected: (_) async {
+                        themeIdNotifier.value = preset.id;
+                        accentColorNotifier.value = null;
+                        await StorageService.saveThemeId(preset.id);
+                        await StorageService.saveAccentColorValue(null);
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Accent Color',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: kAccentSwatches.map((color) {
+                    final active = accentColorNotifier.value == color.toARGB32();
+                    return GestureDetector(
+                      onTap: () async {
+                        accentColorNotifier.value = color.toARGB32();
+                        await StorageService.saveAccentColorValue(color.toARGB32());
+                        setSheetState(() {});
+                      },
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: active ? Colors.white : Colors.black26,
+                            width: active ? 2.5 : 1,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Version $kMobileAppVersion • MIT License',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -386,23 +449,35 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'CONTINUE WATCHING',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.8,
-                      color: Colors.white54,
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
                     ),
                   ),
-                  if (_recent.isNotEmpty)
-                    TextButton(
-                      onPressed: () async {
-                        await StorageService.clearRecent();
-                        await _loadRecent();
-                      },
-                      child: const Text('Clear'),
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_recent.isNotEmpty) ...[
+                        IconButton(
+                          icon: Icon(_gridView ? Icons.view_list : Icons.grid_view, size: 19),
+                          tooltip: _gridView ? 'List View' : 'Grid View',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => setState(() => _gridView = !_gridView),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            await StorageService.clearRecent();
+                            await _loadRecent();
+                          },
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -415,18 +490,92 @@ class _HomeScreenState extends State<HomeScreen> {
                             Icon(
                               Icons.movie_outlined,
                               size: 56,
-                              color: Colors.white.withValues(alpha: 0.2),
+                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.2),
                             ),
                             const SizedBox(height: 12),
-                            const Text(
-                              'Tap Open Media to play MKV, MP4, AVI,\nMOV, FLAC, MP3 & more',
+                            Text(
+                              'Tap Open Media to play MKV, MP4, AVI,\nMOV, WAV, FLAC, MP3 & 80+ formats',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: Colors.white54),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+                              ),
                             ),
                           ],
                         ),
                       )
-                    : ListView.separated(
+                    : _gridView
+                        ? GridView.builder(
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 1.35,
+                            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (_, idx) {
+                              final item = filtered[idx];
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => _launchPlayer(item),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: surface,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Icon(
+                                            item.isNetwork
+                                                ? Icons.wifi_tethering
+                                                : item.isAudio
+                                                    ? Icons.music_note
+                                                    : Icons.video_file,
+                                            color: accent,
+                                          ),
+                                          Text(
+                                            item.ext.toUpperCase(),
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        item.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (item.durationMs > 0)
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(99),
+                                          child: LinearProgressIndicator(
+                                            value: item.progress,
+                                            minHeight: 3,
+                                            backgroundColor: Colors.white12,
+                                            color: accent,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.separated(
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (_, idx) {
