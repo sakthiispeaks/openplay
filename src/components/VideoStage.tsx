@@ -123,6 +123,23 @@ export const VideoStage: React.FC<VideoStageProps> = ({
     }
   }, [subtitleDelay, activeSubtitle, videoRef]);
 
+  // Live subtitle vertical position offset (nudge cues higher to avoid bottom bezels/hardcoded text)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !activeSubtitle) return;
+    const track = v.textTracks[0];
+    if (!track?.cues) return;
+    const offsetPx = subtitleStyle.bottomOffset ?? 0;
+    const linePct = Math.max(15, 92 - Math.round((offsetPx / 120) * 32));
+    for (let i = 0; i < track.cues.length; i++) {
+      const cue = track.cues[i] as VTTCue;
+      if ('line' in cue) {
+        cue.snapToLines = false;
+        cue.line = offsetPx > 0 ? linePct : 'auto';
+      }
+    }
+  }, [subtitleStyle.bottomOffset, activeSubtitle, videoRef]);
+
   useEffect(() => {
     appliedDelayRef.current = 0;
   }, [activeSubtitle?.id]);

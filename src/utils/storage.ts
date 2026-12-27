@@ -165,3 +165,24 @@ export function savePerVideoSettings(key: string, patch: PerVideoSettings): void
     // ignore storage quota errors
   }
 }
+
+const FAVORITES_KEY = 'openplay:favorites:v1';
+
+export function loadFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavorites(paths: string[]): void {
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(paths));
+  } catch {
+    // ignore storage quota errors
+  }
+}

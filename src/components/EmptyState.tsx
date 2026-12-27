@@ -7,6 +7,7 @@ import {
   Film,
   FolderOpen,
   Globe,
+  Heart,
   Image as ImageIcon,
   LayoutGrid,
   Library,
@@ -40,6 +41,8 @@ interface EmptyStateProps {
   playlist: MediaItem[];
   appearance: CustomAppearance;
   mediaServerPort: number;
+  favorites: string[];
+  onToggleFavorite: (key: string) => void;
   onOpenFiles: () => void;
   onOpenFolder: () => void;
   onPlayRecent: (item: RecentMediaItem) => void;
@@ -65,6 +68,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   playlist,
   appearance,
   mediaServerPort,
+  favorites,
+  onToggleFavorite,
   onOpenFiles,
   onOpenFolder,
   onPlayRecent,
@@ -77,6 +82,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   const [activeSection, setActiveSection] = useState<SidebarSection>('playlist');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [systemItems, setSystemItems] = useState<SystemMediaItem[]>([]);
   const [isLoadingSystem, setIsLoadingSystem] = useState(false);
 
@@ -123,13 +129,14 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     [playlist, query]
   );
 
-  const filteredRecent = useMemo(
-    () =>
-      query
-        ? recentItems.filter((item) => item.name.toLowerCase().includes(query))
-        : recentItems,
-    [recentItems, query]
-  );
+  const filteredRecent = useMemo(() => {
+    const base = favoritesOnly
+      ? recentItems.filter((item) => favorites.includes(item.path || item.name))
+      : recentItems;
+    return query
+      ? base.filter((item) => item.name.toLowerCase().includes(query))
+      : base;
+  }, [recentItems, query, favoritesOnly, favorites]);
 
   const filteredSystem = useMemo(
     () =>
@@ -330,10 +337,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                   <span>Continue Watching</span>
                 </div>
                 {recentItems.length > 0 && (
-                  <button className="text-reset-btn" onClick={onClearRecent}>
-                    <Trash2 size={12} />
-                    <span>Clear history</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button
+                      className={`text-reset-btn ${favoritesOnly ? 'is-active' : ''}`}
+                      onClick={() => setFavoritesOnly((f) => !f)}
+                      style={favoritesOnly ? { color: 'var(--accent)' } : undefined}
+                    >
+                      <Heart size={12} fill={favoritesOnly ? 'currentColor' : 'none'} />
+                      <span>{favoritesOnly ? 'Favorites' : 'All'}</span>
+                    </button>
+                    <button className="text-reset-btn" onClick={onClearRecent}>
+                      <Trash2 size={12} />
+                      <span>Clear history</span>
+                    </button>
+                  </div>
                 )}
               </div>
               {filteredRecent.length === 0 ? (
@@ -359,7 +376,30 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                           <div className="recent-icon">
                             {item.kind === 'audio' ? <Music size={18} /> : <FileVideo size={18} />}
                           </div>
-                          <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleFavorite(item.path || item.name);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.stopPropagation();
+                                  onToggleFavorite(item.path || item.name);
+                                }
+                              }}
+                              title={favorites.includes(item.path || item.name) ? 'Remove from Favorites' : 'Add to Favorites'}
+                              style={{
+                                color: favorites.includes(item.path || item.name) ? 'var(--accent)' : 'rgba(255,255,255,0.4)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Heart size={13} fill={favorites.includes(item.path || item.name) ? 'currentColor' : 'none'} />
+                            </span>
+                            <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                          </div>
                         </div>
                         <div className="recent-name" title={item.name}>
                           {item.name}
@@ -532,7 +572,30 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
                           <div className="recent-icon">
                             {item.kind === 'audio' ? <Music size={18} /> : <FileVideo size={18} />}
                           </div>
-                          <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleFavorite(item.path || item.name);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.stopPropagation();
+                                  onToggleFavorite(item.path || item.name);
+                                }
+                              }}
+                              title={favorites.includes(item.path || item.name) ? 'Remove from Favorites' : 'Add to Favorites'}
+                              style={{
+                                color: favorites.includes(item.path || item.name) ? 'var(--accent)' : 'rgba(255,255,255,0.4)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Heart size={13} fill={favorites.includes(item.path || item.name) ? 'currentColor' : 'none'} />
+                            </span>
+                            <span className="recent-ext">{item.ext.toUpperCase()}</span>
+                          </div>
                         </div>
                         <div className="recent-name" title={item.name}>
                           {item.name}

@@ -33,6 +33,7 @@ export interface SubtitleStyle {
   bgOpacity: number; // 0 to 1
   color?: string; // e.g. #ffffff, #ffe600, #00e5ff, #76ff03
   font?: 'sans' | 'serif' | 'mono';
+  bottomOffset?: number; // px offset (0..120) to raise subtitles above bottom bezels
 }
 
 export interface PerVideoSettings {

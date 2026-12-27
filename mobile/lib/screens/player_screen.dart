@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -46,6 +47,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   Color _subColor = Colors.white;
   String _subFont = 'sans';
   double _subBgOpacity = 0.65;
+  double _subBottomMargin = 24; // vertical offset (Bottom / Raised / High)
+  String _repeatMode = 'off'; // 'off' | 'one' | 'all'
+  bool _shuffle = false;
+  final math.Random _rng = math.Random();
   String _eqPreset = 'Flat';
   List<double> _eqGains = List<double>.filled(10, 0);
   int _rotation = 0;
@@ -146,8 +151,17 @@ class _PlayerScreenState extends State<PlayerScreen>
         _sleepAtEnd = false;
         _player.pause();
         _showHud('Sleep timer ended');
+      } else if (_repeatMode == 'one') {
+        _player.seek(Duration.zero);
+        _player.play();
+      } else if (_shuffle && _queue.length > 1) {
+        var next = _rng.nextInt(_queue.length);
+        if (next == _queueIndex) next = (next + 1) % _queue.length;
+        _playQueueIndex(next);
       } else if (_queueIndex < _queue.length - 1) {
         _startUpNextCountdown();
+      } else if (_repeatMode == 'all' && _queue.isNotEmpty) {
+        _playQueueIndex(0);
       }
     });
 
@@ -675,6 +689,22 @@ class _PlayerScreenState extends State<PlayerScreen>
                       setSheetState(() {});
                     },
                   ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Subtitle Position (Bottom Offset)', style: TextStyle(fontSize: 12)),
+                      Text('${_subBottomMargin.round()}px', style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                  Slider(
+                    min: 12,
+                    max: 140,
+                    value: _subBottomMargin,
+                    onChanged: (v) {
+                      setState(() => _subBottomMargin = v);
+                      setSheetState(() {});
+                    },
+                  ),
                   FilledButton.tonalIcon(
                     onPressed: () async {
                       Navigator.pop(ctx);
@@ -1110,6 +1140,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       fit: _fit,
                       controls: NoVideoControls,
                       subtitleViewConfiguration: SubtitleViewConfiguration(
+                        padding: EdgeInsets.fromLTRB(24, 24, 24, _subBottomMargin),
                         style: TextStyle(
                           fontSize: _subFontSize,
                           color: _subColor,
@@ -1421,6 +1452,56 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ),
                               );
                             },
+                          ),
+                          // Quick bar: Skip Intro (+85s), Repeat, Shuffle
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () {
+                                    _seekRelative(85);
+                                    _showHud('Skipped Intro (+85s)');
+                                  },
+                                  icon: const Icon(Icons.fast_forward, size: 16, color: Colors.white70),
+                                  label: const Text(
+                                    'Skip Intro +85s',
+                                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                                  ),
+                                ),
+                                IconButton(
+                                  iconSize: 20,
+                                  tooltip: 'Repeat: $_repeatMode',
+                                  icon: Icon(
+                                    _repeatMode == 'one' ? Icons.repeat_one : Icons.repeat,
+                                    color: _repeatMode == 'off' ? Colors.white54 : accent,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _repeatMode = _repeatMode == 'off'
+                                          ? 'all'
+                                          : _repeatMode == 'all'
+                                              ? 'one'
+                                              : 'off';
+                                    });
+                                    _showHud('Repeat: ${_repeatMode.toUpperCase()}');
+                                  },
+                                ),
+                                IconButton(
+                                  iconSize: 20,
+                                  tooltip: _shuffle ? 'Shuffle On' : 'Shuffle Off',
+                                  icon: Icon(
+                                    Icons.shuffle,
+                                    color: _shuffle ? accent : Colors.white54,
+                                  ),
+                                  onPressed: () {
+                                    setState(() => _shuffle = !_shuffle);
+                                    _showHud(_shuffle ? 'Shuffle On' : 'Shuffle Off');
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),

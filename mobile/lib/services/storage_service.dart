@@ -154,6 +154,7 @@ class StorageService {
   static const String _accentKey = 'openplay_mobile_accent_v1';
   static const String _bookmarksKey = 'openplay_mobile_bookmarks_v1';
   static const String _videoPrefsKey = 'openplay_mobile_video_prefs_v1';
+  static const String _favoritesKey = 'openplay_mobile_favorites_v1';
   static const String _lastSeenVersionKey = 'openplay_mobile_last_seen_version';
   static const int _maxRecent = 25;
 
@@ -284,5 +285,24 @@ class StorageService {
   static Future<void> saveLastSeenVersion(String version) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_lastSeenVersionKey, version);
+  }
+
+  static Future<Set<String>> loadFavorites() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_favoritesKey) ?? const [];
+      return list.toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> saveFavorites(Set<String> uris) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_favoritesKey, uris.toList());
+    } catch (_) {
+      // ignore storage errors
+    }
   }
 }

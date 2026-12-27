@@ -18,6 +18,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   List<MobileMediaItem> _recent = [];
+  Set<String> _favorites = {};
+  bool _favoritesOnly = false;
   String _search = '';
   bool _gridView = false;
 
@@ -30,7 +32,61 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadRecent() async {
     final items = await StorageService.loadRecent();
-    if (mounted) setState(() => _recent = items);
+    final favs = await StorageService.loadFavorites();
+    if (mounted) {
+      setState(() {
+        _recent = items;
+        _favorites = favs;
+      });
+    }
+  }
+
+  Future<void> _toggleFavorite(String uri) async {
+    final next = Set<String>.from(_favorites);
+    if (next.contains(uri)) {
+      next.remove(uri);
+    } else {
+      next.add(uri);
+    }
+    setState(() => _favorites = next);
+    await StorageService.saveFavorites(next);
+  }
+
+  Future<void> _importPlaylistFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['m3u', 'm3u8'],
+    );
+    final filePath = result?.files.singleOrNull?.path;
+    if (filePath == null) return;
+    try {
+      final content = await File(filePath).readAsString();
+      final dir = p.dirname(filePath);
+      final items = <MobileMediaItem>[];
+      for (final rawLine in content.split(RegExp(r'\r?\n'))) {
+        final line = rawLine.trim();
+        if (line.isEmpty || line.startsWith('#')) continue;
+        final isUrl = line.startsWith('http://') || line.startsWith('https://');
+        final target = isUrl ? line : (p.isAbsolute(line) ? line : p.join(dir, line));
+        if (!isUrl && !File(target).existsSync()) continue;
+        final name = isUrl ? (Uri.tryParse(line)?.pathSegments.lastOrNull ?? line) : p.basename(target);
+        final ext = p.extension(name).replaceFirst('.', '').toLowerCase();
+        items.add(MobileMediaItem(
+          name: name,
+          uri: target,
+          ext: ext.isEmpty ? 'stream' : ext,
+          isAudio: MediaFormats.isAudio(ext),
+          isNetwork: isUrl,
+        ));
+      }
+      if (items.isEmpty) {
+        if (mounted) _showInfo('Playlist Empty', 'No valid playable files or URLs found in this playlist.');
+        return;
+      }
+      await _launchPlayer(items.first, queue: items);
+    } catch (_) {
+      if (mounted) _showInfo('Import Failed', 'Could not read that playlist file.');
+    }
   }
 
   int _compareVersions(String a, String b) {
@@ -353,9 +409,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final surface = Theme.of(context).colorScheme.surface;
+    final baseList = _favoritesOnly
+        ? _recent.where((x) => _favorites.contains(x.uri)).toList()
+        : _recent;
     final filtered = _search.trim().isEmpty
-        ? _recent
-        : _recent
+        ? baseList
+        : baseList
             .where((x) => x.name.toLowerCase().contains(_search.toLowerCase()))
             .toList();
 
@@ -372,6 +431,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.playlist_play),
+            tooltip: 'Import Playlist (.m3u / .m3u8)',
+            onPressed: _importPlaylistFile,
+          ),
           IconButton(
             icon: const Icon(Icons.system_update_alt),
             tooltip: 'Check for Updates',
@@ -462,6 +526,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_recent.isNotEmpty) ...[
+                        IconButton(
+                          icon: Icon(
+                            _favoritesOnly ? Icons.favorite : Icons.favorite_border,
+                            size: 19,
+                            color: _favoritesOnly ? accent : null,
+                          ),
+                          tooltip: _favoritesOnly ? 'Show All' : 'Favorites Only',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => setState(() => _favoritesOnly = !_favoritesOnly),
+                        ),
                         IconButton(
                           icon: Icon(_gridView ? Icons.view_list : Icons.grid_view, size: 19),
                           tooltip: _gridView ? 'List View' : 'Grid View',
@@ -624,6 +698,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                           fontWeight: FontWeight.w700,
                                           color: Colors.white54,
                                         ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(
+                                          _favorites.contains(item.uri)
+                                              ? Icons.favorite
+                                              : Icons.favorite_border,
+                                          size: 18,
+                                          color: _favorites.contains(item.uri)
+                                              ? accent
+                                              : Colors.white38,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => _toggleFavorite(item.uri),
                                       ),
                                     ],
                                   ),

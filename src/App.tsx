@@ -44,10 +44,12 @@ import {
   DEFAULT_APPEARANCE,
   EQ_PRESETS,
   loadAllBookmarks,
+  loadFavorites,
   loadPerVideoSettings,
   loadRecentMedia,
   loadSettings,
   saveAllBookmarks,
+  saveFavorites,
   savePerVideoSettings,
   saveRecentMedia,
   saveSettings,
@@ -91,6 +93,7 @@ export default function App() {
   const [playlist, setPlaylist] = useState<MediaItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [recentItems, setRecentItems] = useState<RecentMediaItem[]>(() => loadRecentMedia());
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavorites());
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -1907,6 +1910,16 @@ export default function App() {
               playlist={playlist}
               appearance={appearance}
               mediaServerPort={mediaServerPort}
+              favorites={favorites}
+              onToggleFavorite={(key) => {
+                setFavorites((prev) => {
+                  const next = prev.includes(key)
+                    ? prev.filter((x) => x !== key)
+                    : [...prev, key];
+                  saveFavorites(next);
+                  return next;
+                });
+              }}
               onOpenFiles={handleOpenFiles}
               onOpenFolder={handleOpenFolder}
               onPlayRecent={handlePlayRecent}
@@ -1997,6 +2010,19 @@ export default function App() {
           )}
 
       {shutterFlash && <div className="shutter-flash" aria-hidden="true" />}
+
+      {currentMedia && !isLocked && currentMedia.kind === 'video' && showControls && (
+        <button
+          className="skip-intro-pill"
+          onClick={() => {
+            handleSeekRelative(85);
+            pushToast('Skipped Intro (+85s)', 'info');
+          }}
+          title="Skip Intro / Outro (+85s)"
+        >
+          Skip Intro +85s
+        </button>
+      )}
 
       {/* YouTube-style Up Next 5s End-Screen Countdown */}
       {upNextCountdown !== null && currentIndex >= 0 && currentIndex < playlist.length - 1 && (

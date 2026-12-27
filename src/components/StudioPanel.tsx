@@ -745,6 +745,26 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
               >
                 <span>Search Online Subtitles (OpenSubtitles)</span>
               </button>
+              <label className="slider-row" style={{ marginTop: 8 }}>
+                <div className="slider-row-head">
+                  <span>Subtitle Position (Bottom Offset)</span>
+                  <span className="value-badge">{subtitleStyle.bottomOffset ?? 0}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={120}
+                  step={4}
+                  value={subtitleStyle.bottomOffset ?? 0}
+                  onChange={(e) =>
+                    onChangeSubtitleStyle({
+                      ...subtitleStyle,
+                      bottomOffset: parseInt(e.target.value, 10),
+                    })
+                  }
+                  className="studio-range"
+                />
+              </label>
             </div>
 
             <div className="studio-card">

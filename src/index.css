@@ -3413,3 +3413,28 @@ kbd {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* v1.1.0 — Skip Intro (+85s) Floating Pill */
+.skip-intro-pill {
+  position: absolute;
+  right: 22px;
+  bottom: 92px;
+  z-index: 34;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(15, 15, 18, 0.82);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.skip-intro-pill:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
