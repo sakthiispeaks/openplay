@@ -135,6 +135,26 @@ export interface OpenPlayWindowAPI {
   ) => Promise<Array<Omit<MediaItem, 'kind'> & { kind: 'video' | 'audio' | 'image' }>>;
   getMediaServerPort: () => Promise<number>;
   probeMedia: (filePath: string) => Promise<MediaProbeInfo>;
+  generateAutoSubtitles: (payload: {
+    mediaPath: string;
+    language?: string;
+  }) => Promise<{
+    ok: boolean;
+    needsInstall?: boolean;
+    name?: string;
+    ext?: string;
+    content?: string;
+    subtitlePath?: string;
+    language?: string;
+    error?: string;
+  }>;
+  onAutoSubtitleProgress: (
+    callback: (progress: {
+      stage: string;
+      message: string;
+      percent?: number;
+    }) => void
+  ) => () => void;
   saveClipDialog: (defaultName: string) => Promise<string | null>;
   exportClip: (options: {
     inputPath: string;

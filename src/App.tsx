@@ -111,6 +111,8 @@ export default function App() {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showUrlModal, setShowUrlModal] = useState(false);
   const [streamUrlInput, setStreamUrlInput] = useState('');
+  const [isGeneratingSubs, setIsGeneratingSubs] = useState(false);
+  const [autoSubStatus, setAutoSubStatus] = useState<string>('');
   const [isDragging, setIsDragging] = useState(false);
   const [isHoveringControls, setIsHoveringControls] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1454,6 +1456,9 @@ export default function App() {
         case 'sub:search-online':
           handleSearchOnlineSubtitles();
           break;
+        case 'sub:auto-generate':
+          void handleGenerateAutoSubtitles();
+          break;
         case 'sub:delay-up':
           setSubtitleDelay((prev) => {
             const next = Math.round((prev + 0.05) * 1000) / 1000;
@@ -1551,6 +1556,53 @@ export default function App() {
     window.openplay?.openExternal(url);
     pushToast('Opening OpenSubtitles in browser', 'sub');
   }, [currentMedia, pushToast]);
+
+  useEffect(() => {
+    const off = window.openplay?.onAutoSubtitleProgress?.((progress) => {
+      if (progress?.message) {
+        setAutoSubStatus(progress.message);
+      }
+    });
+    return () => {
+      off?.();
+    };
+  }, []);
+
+  const handleGenerateAutoSubtitles = useCallback(async (language = 'auto') => {
+    if (!currentMedia?.path) {
+      pushToast('Open a local media file first', 'info');
+      return;
+    }
+    if (isGeneratingSubs) return;
+    setIsGeneratingSubs(true);
+    setAutoSubStatus('Starting tinyasr AI…');
+    pushToast('Running built-in tinyasr offline AI…', 'sub');
+    try {
+      const res = await window.openplay?.generateAutoSubtitles({
+        mediaPath: currentMedia.path,
+        language,
+      });
+      if (res?.ok && res.content) {
+        const langLabel = res.language ? res.language.toUpperCase() : 'AI';
+        const track: SubtitleTrack = {
+          id: `tinyasr-${Date.now()}`,
+          label: `${res.name ?? 'Auto Subtitles'} (${langLabel})`,
+          url: createSubtitleBlobUrl(res.content, res.ext ?? 'srt'),
+        };
+        setSubtitles((prev) => [...prev, track]);
+        setActiveSubtitleId(track.id);
+        setSubtitlesEnabled(true);
+        pushToast(`Auto-subtitles ready (${langLabel})!`, 'sub');
+      } else {
+        pushToast(res?.error || 'Auto-subtitle generation failed', 'info');
+      }
+    } catch {
+      pushToast('Auto-subtitle generation failed', 'info');
+    } finally {
+      setIsGeneratingSubs(false);
+      setAutoSubStatus('');
+    }
+  }, [currentMedia, isGeneratingSubs, pushToast]);
 
   // Restore remembered per-video settings when switching files
   useEffect(() => {
@@ -2228,6 +2280,9 @@ export default function App() {
           subtitleDelay={subtitleDelay}
           onChangeSubtitleDelay={setSubtitleDelay}
           onSearchOnlineSubtitles={handleSearchOnlineSubtitles}
+          onGenerateAutoSubtitles={(lang) => void handleGenerateAutoSubtitles(lang)}
+          isGeneratingSubs={isGeneratingSubs}
+          autoSubStatus={autoSubStatus}
           abLoop={abLoop}
           currentTime={currentTime}
           hasMedia={Boolean(currentMedia)}

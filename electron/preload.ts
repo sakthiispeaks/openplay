@@ -43,6 +43,35 @@ const api = {
     ipcRenderer.invoke('file:list-system-media', category),
   getMediaServerPort: (): Promise<number> => ipcRenderer.invoke('media:get-server-port'),
   probeMedia: (filePath: string): Promise<MediaProbeInfo> => ipcRenderer.invoke('media:probe', filePath),
+  generateAutoSubtitles: (payload: {
+    mediaPath: string;
+    language?: string;
+  }): Promise<{
+    ok: boolean;
+    needsInstall?: boolean;
+    name?: string;
+    ext?: string;
+    content?: string;
+    subtitlePath?: string;
+    language?: string;
+    error?: string;
+  }> => ipcRenderer.invoke('media:generate-auto-subtitles', payload),
+  onAutoSubtitleProgress: (
+    callback: (progress: {
+      stage: string;
+      message: string;
+      percent?: number;
+    }) => void
+  ) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      progress: { stage: string; message: string; percent?: number }
+    ) => callback(progress);
+    ipcRenderer.on('sub:auto-progress', handler);
+    return () => {
+      ipcRenderer.removeListener('sub:auto-progress', handler);
+    };
+  },
   scanDirectory: (rootDir: string) => ipcRenderer.invoke('media:scan-directory', rootDir),
   extractMetadata: (filePath: string) => ipcRenderer.invoke('media:extract-metadata', filePath),
   sniffHeader: (filePath: string): Promise<string | null> => ipcRenderer.invoke('media:sniff-header', filePath),

@@ -22,6 +22,7 @@ import {
   sniffContainerFormat,
 } from './mediaScanner';
 import { SUBTITLE_EXTENSIONS } from '../src/shared/mediaFormats';
+import { generateAutoSubtitles } from './autoSubtitles';
 
 let mainWindow: BrowserWindow | null = null;
 const pendingOpenPaths: string[] = [];
@@ -558,6 +559,7 @@ function buildMacApplicationMenu(): void {
       submenu: [
         { label: 'Toggle Subtitles', click: () => send('sub:toggle') },
         { label: 'Add Subtitle File…', click: () => send('sub:load') },
+        { label: 'Generate Auto-Subtitles (tinyasr AI)…', click: () => send('sub:auto-generate') },
         { label: 'Search Online Subtitles…', click: () => send('sub:search-online') },
         { type: 'separator' },
         { label: 'Subtitle Delay +50ms', click: () => send('sub:delay-up') },
@@ -823,6 +825,22 @@ ipcMain.handle('media:get-server-port', () => getMediaServerPort());
 ipcMain.handle('media:probe', async (_event, filePath: string) => {
   return probeMedia(filePath);
 });
+
+ipcMain.handle(
+  'media:generate-auto-subtitles',
+  async (event, payload: { mediaPath: string; language?: string }) => {
+    return generateAutoSubtitles({
+      mediaPath: payload.mediaPath,
+      language: payload.language,
+      userDataDir: app.getPath('userData'),
+      onProgress: (progress) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('sub:auto-progress', progress);
+        }
+      },
+    });
+  }
+);
 
 ipcMain.handle('media:scan-directory', async (_event, rootDir: string) => {
   return scanDirectoryGrouped(rootDir);

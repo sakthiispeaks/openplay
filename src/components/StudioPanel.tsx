@@ -72,6 +72,9 @@ interface StudioPanelProps {
   subtitleDelay: number;
   onChangeSubtitleDelay: (delay: number) => void;
   onSearchOnlineSubtitles: () => void;
+  onGenerateAutoSubtitles: (language?: string) => void;
+  isGeneratingSubs?: boolean;
+  autoSubStatus?: string;
   // A-B Loop
   abLoop: ABLoop;
   currentTime: number;
@@ -123,6 +126,9 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
   subtitleDelay,
   onChangeSubtitleDelay,
   onSearchOnlineSubtitles,
+  onGenerateAutoSubtitles,
+  isGeneratingSubs = false,
+  autoSubStatus,
   abLoop,
   currentTime,
   hasMedia,
@@ -134,6 +140,7 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
   onSetSleepTimer,
 }) => {
   const [tab, setTab] = useState<TabId>(initialTab ?? 'audio');
+  const [autoSubLang, setAutoSubLang] = useState<string>('auto');
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -737,6 +744,49 @@ export const StudioPanel: React.FC<StudioPanelProps> = ({
                     {f.label}
                   </button>
                 ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <select
+                  aria-label="Auto-subtitle language"
+                  value={autoSubLang}
+                  onChange={(e) => setAutoSubLang(e.target.value)}
+                  disabled={isGeneratingSubs}
+                  className="preset-chip"
+                  style={{ minWidth: 112, textAlign: 'left' }}
+                >
+                  <option value="auto">Auto Detect</option>
+                  <option value="en">English</option>
+                  <option value="ta">Tamil (தமிழ்)</option>
+                  <option value="hi">Hindi</option>
+                  <option value="ml">Malayalam</option>
+                  <option value="te">Telugu</option>
+                  <option value="kn">Kannada</option>
+                  <option value="es">Spanish</option>
+                  <option value="fr">French</option>
+                  <option value="de">German</option>
+                  <option value="pt">Portuguese</option>
+                  <option value="it">Italian</option>
+                  <option value="ru">Russian</option>
+                  <option value="ja">Japanese</option>
+                  <option value="ko">Korean</option>
+                  <option value="zh">Chinese</option>
+                  <option value="ar">Arabic</option>
+                  <option value="tr">Turkish</option>
+                  <option value="id">Indonesian</option>
+                  <option value="vi">Vietnamese</option>
+                </select>
+                <button
+                  className="studio-action-btn"
+                  style={{ flex: 1 }}
+                  onClick={() => onGenerateAutoSubtitles(autoSubLang)}
+                  disabled={!hasMedia || isGeneratingSubs}
+                >
+                  <span>
+                    {isGeneratingSubs
+                      ? autoSubStatus || 'Generating…'
+                      : 'Auto-Subtitles (tinyasr)'}
+                  </span>
+                </button>
               </div>
               <button
                 className="studio-action-btn"
